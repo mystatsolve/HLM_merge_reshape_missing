@@ -1,0 +1,3180 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HLM Data Merge & Reshape</title>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #f5f7fb;
+    --sidebar-bg: #1a1f2e;
+    --sidebar-w: 220px;
+    --accent: #4f8ef7;
+    --accent2: #34c98b;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --card: #ffffff;
+    --border: #e2e8f0;
+    --text: #1e293b;
+    --muted: #64748b;
+    --code-bg: #1e1e2e;
+    --radius: 10px;
+    --shadow: 0 2px 12px rgba(0,0,0,.08);
+  }
+
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg);
+         color: var(--text); display: flex; min-height: 100vh; font-size: 14px; }
+
+  /* ── SIDEBAR ── */
+  #sidebar {
+    width: var(--sidebar-w); min-height: 100vh; background: var(--sidebar-bg);
+    color: #c8d0e0; display: flex; flex-direction: column;
+    position: fixed; top: 0; left: 0; z-index: 100;
+  }
+  .sb-logo { padding: 24px 20px 16px; border-bottom: 1px solid #2d3448; }
+  .sb-logo .icon { font-size: 2rem; }
+  .sb-logo h2 { font-size: 1rem; font-weight: 700; color: #fff; margin-top: 6px; }
+  .sb-logo p  { font-size: 0.72rem; color: #8892a4; margin-top: 2px; }
+  .sb-nav { padding: 16px 12px; flex: 1; }
+  .sb-nav .nav-label { font-size: 0.68rem; text-transform: uppercase;
+                       letter-spacing: .08em; color: #5a6478; padding: 0 8px 8px; }
+  .nav-btn {
+    display: flex; align-items: center; gap: 10px;
+    width: 100%; padding: 10px 12px; border-radius: 8px; border: none;
+    background: transparent; color: #8892a4; cursor: pointer;
+    font-size: 0.88rem; font-weight: 500; transition: all .18s; text-align: left;
+    margin-bottom: 4px;
+  }
+  .nav-btn:hover  { background: #252c3f; color: #dde2ed; }
+  .nav-btn.active { background: var(--accent); color: #fff; }
+  .nav-btn .emoji { font-size: 1.1rem; }
+  .sb-footer { padding: 16px 20px; border-top: 1px solid #2d3448;
+               font-size: 0.72rem; color: #4a5568; }
+
+  /* ── MAIN ── */
+  #main { margin-left: var(--sidebar-w); flex: 1; padding: 28px 32px; max-width: 1200px; }
+
+  .page { display: none; }
+  .page.active { display: block; }
+
+  h1 { font-size: 1.5rem; font-weight: 700; margin-bottom: 4px; }
+  .subtitle { color: var(--muted); font-size: 0.85rem; margin-bottom: 20px; }
+
+  /* ── CARDS ── */
+  .card { background: var(--card); border-radius: var(--radius);
+          box-shadow: var(--shadow); padding: 20px; margin-bottom: 16px; }
+  .card-title { font-size: 0.9rem; font-weight: 700; margin-bottom: 12px;
+                display: flex; align-items: center; gap: 6px; }
+
+  /* ── GRID ── */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+
+  /* ── DROP ZONE ── */
+  .drop-zone {
+    border: 2px dashed var(--border); border-radius: var(--radius);
+    padding: 28px 20px; text-align: center; cursor: pointer;
+    transition: all .2s; background: #fafbfd;
+  }
+  .drop-zone:hover, .drop-zone.dragover { border-color: var(--accent); background: #eff6ff; }
+  .drop-zone .dz-icon { font-size: 2rem; margin-bottom: 8px; }
+  .drop-zone .dz-text { font-size: 0.82rem; color: var(--muted); }
+  .drop-zone .dz-loaded { font-size: 0.85rem; font-weight: 600; color: var(--accent2); margin-top: 6px; }
+  .drop-zone input[type=file] { display: none; }
+
+  /* ── SELECT / INPUT ── */
+  select, input[type=text], input[type=number] {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--border);
+    border-radius: 6px; font-size: 0.85rem; background: #fff;
+    outline: none; transition: border .15s;
+  }
+  select:focus, input:focus { border-color: var(--accent); }
+  label { display: block; font-size: 0.78rem; font-weight: 600;
+          color: var(--muted); margin-bottom: 5px; }
+  .form-group { margin-bottom: 14px; }
+
+  /* ── MULTISELECT ── */
+  .multi-select { border: 1px solid var(--border); border-radius: 6px;
+                  padding: 6px; background: #fff; max-height: 130px; overflow-y: auto; }
+  .multi-select label { display: flex; align-items: center; gap: 7px;
+                        font-size: 0.83rem; font-weight: 400; color: var(--text);
+                        padding: 3px 4px; cursor: pointer; border-radius: 4px; }
+  .multi-select label:hover { background: #f1f5f9; }
+  .multi-select input[type=checkbox] { width: auto; }
+
+  /* ── RADIO TABS ── */
+  .radio-tabs { display: flex; gap: 0; margin-bottom: 16px;
+                border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: #f8fafc; }
+  .radio-tabs input { display: none; }
+  .radio-tabs label {
+    flex: 1; text-align: center; padding: 9px 12px; cursor: pointer;
+    font-size: 0.83rem; font-weight: 500; color: var(--muted); transition: all .15s;
+    border-right: 1px solid var(--border);
+  }
+  .radio-tabs label:last-of-type { border-right: none; }
+  .radio-tabs input:checked + label { background: var(--accent); color: #fff; }
+
+  /* ── BUTTON ── */
+  .btn {
+    display: inline-flex; align-items: center; gap: 7px; padding: 10px 20px;
+    border-radius: 8px; border: none; cursor: pointer; font-size: 0.88rem;
+    font-weight: 600; transition: all .18s;
+  }
+  .btn-primary { background: var(--accent); color: #fff; width: 100%; justify-content: center; }
+  .btn-primary:hover { background: #3a7ae0; }
+  .btn-success { background: var(--accent2); color: #fff; width: 100%; justify-content: center; }
+  .btn-success:hover { background: #28b37a; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  /* ── METRICS ── */
+  .metric-card { background: var(--card); border-radius: var(--radius);
+                 padding: 14px 16px; text-align: center; box-shadow: var(--shadow);
+                 border-top: 3px solid var(--accent); }
+  .metric-card.ok  { border-top-color: var(--accent2); }
+  .metric-card.warn{ border-top-color: var(--warn); }
+  .metric-card.bad { border-top-color: var(--danger); }
+  .metric-val { font-size: 1.55rem; font-weight: 800; color: var(--text); }
+  .metric-lbl { font-size: 0.72rem; color: var(--muted); margin-top: 3px; }
+
+  /* ── TABS ── */
+  .tabs { margin-top: 16px; }
+  .tab-bar { display: flex; border-bottom: 2px solid var(--border); margin-bottom: 16px; gap: 4px; }
+  .tab-btn { padding: 8px 18px; border: none; background: none; cursor: pointer;
+             font-size: 0.85rem; font-weight: 600; color: var(--muted);
+             border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all .15s; }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  /* ── TABLE ── */
+  .tbl-wrap { overflow-x: auto; border-radius: 8px; border: 1px solid var(--border); }
+  table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+  th { background: #f1f5f9; padding: 8px 10px; text-align: left;
+       font-weight: 700; color: var(--muted); white-space: nowrap;
+       border-bottom: 1px solid var(--border); position: sticky; top: 0; }
+  td { padding: 7px 10px; border-bottom: 1px solid #f1f5f9; white-space: nowrap; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: #f8fafc; }
+  .na-cell { color: #dc2626; font-style: italic; }
+
+  /* ── CODE ── */
+  .code-wrap { background: var(--code-bg); border-radius: 8px; padding: 16px;
+               position: relative; }
+  pre { color: #cdd6f4; font-family: 'Cascadia Code', 'Consolas', monospace;
+        font-size: 0.8rem; line-height: 1.6; white-space: pre; overflow-x: auto; }
+  .copy-btn {
+    position: absolute; top: 10px; right: 10px; background: #313244;
+    color: #cdd6f4; border: none; border-radius: 5px; padding: 5px 12px;
+    font-size: 0.75rem; cursor: pointer; transition: background .15s;
+  }
+  .copy-btn:hover { background: #45475a; }
+
+  /* ── ALERTS ── */
+  .alert { padding: 10px 14px; border-radius: 7px; font-size: 0.82rem;
+           margin-bottom: 10px; display: flex; align-items: flex-start; gap: 8px; }
+  .alert-success { background: #d1fae5; color: #065f46; border-left: 4px solid var(--accent2); }
+  .alert-warn    { background: #fef9c3; color: #713f12; border-left: 4px solid var(--warn); }
+  .alert-danger  { background: #fee2e2; color: #7f1d1d; border-left: 4px solid var(--danger); }
+  .alert-info    { background: #dbeafe; color: #1e3a8a; border-left: 4px solid var(--accent); }
+
+  /* ── SECTION TITLE ── */
+  .section-title { font-size: 0.95rem; font-weight: 700;
+                   border-left: 4px solid var(--accent); padding-left: 10px;
+                   margin: 20px 0 12px; }
+
+  /* ── DIVIDER ── */
+  hr { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
+
+  /* ── STEP BADGE ── */
+  .step-badge { display: inline-flex; align-items: center; justify-content: center;
+                width: 26px; height: 26px; border-radius: 50%; background: var(--accent);
+                color: #fff; font-size: 0.75rem; font-weight: 800; margin-right: 8px; }
+
+  /* ── SCROLLBAR ── */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+
+  /* ── HIDDEN SECTION ── */
+  .hidden { display: none !important; }
+
+  /* ── METHOD RECOMMENDATION ── */
+  .rec-card { background:var(--card); border-radius:var(--radius); padding:16px 18px;
+              box-shadow:var(--shadow); border-left:5px solid var(--accent);
+              display:grid; grid-template-columns:1fr auto; gap:12px; align-items:start; }
+  .rec-card.tier1 { border-left-color:#22c55e; }
+  .rec-card.tier2 { border-left-color:#f59e0b; }
+  .rec-card.tier3 { border-left-color:#ef4444; }
+  .rec-card.tier-ts{ border-left-color:#8b5cf6; }
+  .rec-head { display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+  .rec-tier { font-size:0.68rem; font-weight:700; padding:2px 8px; border-radius:10px; }
+  .tier1 .rec-tier { background:#d1fae5; color:#065f46; }
+  .tier2 .rec-tier { background:#fef9c3; color:#713f12; }
+  .tier3 .rec-tier { background:#fee2e2; color:#7f1d1d; }
+  .tier-ts .rec-tier{ background:#ede9fe; color:#4c1d95; }
+  .rec-title { font-weight:700; font-size:0.92rem; }
+  .rec-desc  { font-size:0.8rem; color:var(--muted); line-height:1.55; }
+  .rec-meta  { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .rec-badge { font-size:0.7rem; padding:2px 8px; border-radius:8px;
+               background:#f1f5f9; color:#475569; font-weight:600; }
+  .rec-actions { display:flex; flex-direction:column; gap:6px; min-width:140px; }
+  .btn-rec-apply { background:var(--accent); color:#fff; border:none; border-radius:6px;
+                   padding:7px 12px; font-size:0.78rem; font-weight:600; cursor:pointer;
+                   transition:background .15s; white-space:nowrap; }
+  .btn-rec-apply:hover { background:#3a7ae0; }
+  .btn-rec-code  { background:#f1f5f9; color:#475569; border:1px solid var(--border);
+                   border-radius:6px; padding:6px 12px; font-size:0.78rem; font-weight:600;
+                   cursor:pointer; transition:all .15s; white-space:nowrap; }
+  .btn-rec-code:hover { background:#e2e8f0; }
+  .rec-code-block { grid-column:1/-1; display:none; margin-top:8px; }
+  .rec-code-block.open { display:block; }
+  .verdict-box { border-radius:var(--radius); padding:14px 18px; margin-bottom:4px;
+                 display:flex; align-items:center; gap:12px; }
+  .verdict-box .v-icon { font-size:2rem; flex-shrink:0; }
+  .verdict-box .v-text h3 { font-size:0.95rem; font-weight:700; margin-bottom:3px; }
+  .verdict-box .v-text p  { font-size:0.8rem; color:var(--muted); line-height:1.5; }
+
+  /* ── PATTERN ANALYSIS ── */
+  #pat-heatmap, #pat-corr, #pat-rowbar { border-radius:6px; }
+  .mcar-card { background:var(--card); border-radius:var(--radius); padding:16px 18px;
+               margin-bottom:12px; box-shadow:var(--shadow); border-left:4px solid var(--accent); }
+  .mcar-card.mcar { border-left-color: var(--accent2); }
+  .mcar-card.mar  { border-left-color: var(--warn); }
+  .mcar-card.mnar { border-left-color: var(--danger); }
+  .mcar-title { font-weight:700; font-size:0.9rem; margin-bottom:4px; }
+  .mcar-desc  { font-size:0.8rem; color:var(--muted); line-height:1.5; }
+  .mcar-indicator { display:inline-flex; align-items:center; gap:5px; font-size:0.8rem;
+                    font-weight:600; padding:3px 10px; border-radius:12px; margin-top:6px; }
+  .ind-likely  { background:#d1fae5; color:#065f46; }
+  .ind-possible{ background:#fef9c3; color:#713f12; }
+  .ind-check   { background:#dbeafe; color:#1e40af; }
+
+  /* ── KEY MAPPER ── */
+  .key-mapper { border:1px solid var(--border); border-radius:var(--radius); background:#fff; overflow:hidden; }
+  .key-mapper-header { display:grid; grid-template-columns:1fr 160px 1fr;
+    background:#f8fafc; border-bottom:1px solid var(--border);
+    font-size:0.75rem; font-weight:700; color:var(--muted); text-align:center; }
+  .key-mapper-header span { padding:9px 10px; }
+  .key-mapper-header span:nth-child(2) { border-left:1px solid var(--border); border-right:1px solid var(--border); background:#eff6ff; color:var(--accent); }
+  .key-mapper-body { display:grid; grid-template-columns:1fr 160px 1fr; min-height:160px; }
+  .key-col { padding:10px; overflow-y:auto; max-height:220px; }
+  .key-col-left { border-right:1px solid var(--border); }
+  .key-col-right { border-left:1px solid var(--border); }
+  .key-chip { display:flex; align-items:center; justify-content:space-between; gap:6px;
+    padding:6px 9px; border-radius:6px; border:1.5px solid var(--border);
+    margin-bottom:5px; cursor:pointer; transition:all .15s; background:#fafbfd; }
+  .key-chip:hover { border-color:var(--accent); background:#eff6ff; }
+  .key-chip.selected { border-color:var(--warn); background:#fef9c3; }
+  .key-chip.paired { border-color:var(--accent2); background:#d1fae5; cursor:default; opacity:.7; }
+  .key-chip-name { font-weight:700; font-size:0.8rem; }
+  .key-chip-sample { font-size:0.68rem; color:var(--muted); margin-top:1px; }
+  .key-chip-badge { font-size:0.65rem; padding:1px 5px; border-radius:3px; white-space:nowrap; flex-shrink:0; }
+  .badge-num { background:#dbeafe; color:#1d4ed8; }
+  .badge-str { background:#fce7f3; color:#9d174d; }
+  .key-pairs-col { padding:10px 8px; display:flex; flex-direction:column; align-items:stretch;
+    gap:6px; background:#f8fafc; }
+  .key-pair-row { display:flex; align-items:center; gap:4px; background:#fff;
+    border:1px solid var(--accent2); border-radius:16px; padding:4px 8px;
+    font-size:0.75rem; font-weight:600; color:#065f46; }
+  .key-pair-row span.arrow { color:#94a3b8; flex-shrink:0; }
+  .key-pair-nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:52px; flex:1; text-align:center; }
+  .key-pair-del { background:none; border:none; cursor:pointer; color:#dc2626;
+    font-size:0.85rem; padding:0 1px; line-height:1; flex-shrink:0; }
+  .key-hint { font-size:0.72rem; color:var(--muted); text-align:center; padding:6px 4px; line-height:1.4; }
+  .key-pending-hint { font-size:0.72rem; color:#92400e; background:#fef3c7;
+    border-radius:5px; padding:5px 7px; text-align:center; line-height:1.4; }
+  .key-mapper-footer { padding:9px 13px; border-top:1px solid var(--border); background:#f8fafc;
+    display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .km-auto-badge { background:#dbeafe; color:#1d4ed8; font-size:0.7rem;
+    padding:2px 8px; border-radius:10px; font-weight:600; }
+
+  /* ── FLOW ARROW ── */
+  .flow { display: flex; align-items: center; gap: 12px; margin: 12px 0; flex-wrap: wrap; }
+  .flow-box { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px;
+              padding: 8px 14px; font-size: 0.82rem; font-weight: 600; color: #1d4ed8; }
+  .flow-arrow { color: var(--muted); font-size: 1.2rem; }
+</style>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<nav id="sidebar">
+  <div class="sb-logo">
+    <div class="icon">🔗</div>
+    <h2>HLM Data Tool</h2>
+    <p>1수준 × 2수준 Merge & Reshape</p>
+  </div>
+  <div class="sb-nav">
+    <div class="nav-label">메뉴</div>
+    <button class="nav-btn active" data-page="merge">
+      <span class="emoji">🔗</span> Merge
+    </button>
+    <button class="nav-btn" data-page="reshape">
+      <span class="emoji">🔄</span> Reshape
+    </button>
+    <button class="nav-btn" data-page="combined">
+      <span class="emoji">🚀</span> Merge + Reshape
+    </button>
+    <button class="nav-btn" data-page="append">
+      <span class="emoji">➕</span> Append (행 추가)
+    </button>
+    <button class="nav-btn" data-page="impute">
+      <span class="emoji">🩹</span> 결측값 처리
+    </button>
+  </div>
+  <div class="sb-footer">
+    PapaParse 기반 CSV 처리<br>Python 코드 자동 생성
+  </div>
+</nav>
+
+<!-- MAIN -->
+<main id="main">
+
+  <!-- ══════════════ MERGE PAGE ══════════════ -->
+  <div id="page-merge" class="page active">
+    <h1>🔗 1수준 × 2수준 Merge</h1>
+    <p class="subtitle">개인(1수준) 데이터와 집단(2수준) 데이터를 공통 키로 결합합니다.</p>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">📋 1수준 데이터 (개인)</div>
+        <div class="drop-zone" id="dz-lv1" onclick="document.getElementById('file-lv1').click()">
+          <div class="dz-icon">📂</div>
+          <div class="dz-text">CSV 파일을 드래그하거나 클릭하여 업로드</div>
+          <div class="dz-loaded" id="lv1-info" style="display:none"></div>
+          <input type="file" id="file-lv1" accept=".csv">
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">🏫 2수준 데이터 (집단)</div>
+        <div class="drop-zone" id="dz-lv2" onclick="document.getElementById('file-lv2').click()">
+          <div class="dz-icon">📂</div>
+          <div class="dz-text">CSV 파일을 드래그하거나 클릭하여 업로드</div>
+          <div class="dz-loaded" id="lv2-info" style="display:none"></div>
+          <input type="file" id="file-lv2" accept=".csv">
+        </div>
+      </div>
+    </div>
+
+    <div id="merge-preview" class="hidden">
+      <div class="grid-2">
+        <div>
+          <div class="section-title">1수준 미리보기</div>
+          <div class="tbl-wrap" id="lv1-preview-wrap"></div>
+        </div>
+        <div>
+          <div class="section-title">2수준 미리보기</div>
+          <div class="tbl-wrap" id="lv2-preview-wrap"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="merge-settings" class="hidden">
+      <hr>
+      <div class="section-title">🔑 공통 키 선택</div>
+      <div id="key-mapper-merge"></div>
+      <div class="form-group" style="max-width:360px;margin-top:14px">
+        <label>Join 유형</label>
+        <select id="sel-jointype">
+          <option value="left">left_join (권장) — 1수준 모두 보존</option>
+          <option value="inner">inner_join — 공통된 것만</option>
+          <option value="full">full_join — 양쪽 전체</option>
+          <option value="anti">anti_join — 매칭 안 된 행만</option>
+        </select>
+      </div>
+
+      <div id="merge-precheck" class="hidden">
+        <div class="section-title">🔍 사전 점검</div>
+        <div class="grid-4" id="precheck-metrics"></div>
+        <div id="precheck-alerts" style="margin-top:12px"></div>
+      </div>
+
+      <button class="btn btn-primary" id="btn-merge" style="margin-top:14px">
+        ▶ Merge 실행
+      </button>
+    </div>
+
+    <div id="merge-result" class="hidden">
+      <hr>
+      <div class="section-title">✅ Merge 결과 검증</div>
+      <div class="grid-4" id="merge-metrics"></div>
+      <div id="merge-alerts" style="margin-top:12px"></div>
+
+      <div class="tabs">
+        <div class="tab-bar">
+          <button class="tab-btn active" data-tab="mt1">📊 결과 미리보기</button>
+          <button class="tab-btn" data-tab="mt2">📋 컬럼 요약</button>
+          <button class="tab-btn" data-tab="mt3">📝 R 코드</button>
+        </div>
+        <div id="mt1" class="tab-pane active">
+          <div class="tbl-wrap" id="merge-result-table"></div>
+        </div>
+        <div id="mt2" class="tab-pane">
+          <div class="tbl-wrap" id="merge-col-summary"></div>
+        </div>
+        <div id="mt3" class="tab-pane">
+          <div class="code-wrap">
+            <button class="copy-btn" onclick="copyCode('merge-rcode')">📋 복사</button>
+            <pre id="merge-rcode"></pre>
+          </div>
+        </div>
+      </div>
+      <button class="btn btn-success" id="btn-dl-merge" style="margin-top:16px">
+        ⬇ 결과 CSV 다운로드
+      </button>
+    </div>
+  </div>
+
+
+  <!-- ══════════════ RESHAPE PAGE ══════════════ -->
+  <div id="page-reshape" class="page">
+    <h1>🔄 Wide ↔ Long Reshape</h1>
+    <p class="subtitle">반복측정 변수를 HLM/패널 분석에 맞게 변환합니다.</p>
+
+    <div class="card">
+      <div class="card-title">📂 CSV 업로드</div>
+      <div class="drop-zone" id="dz-rs" onclick="document.getElementById('file-rs').click()">
+        <div class="dz-icon">📂</div>
+        <div class="dz-text">CSV 파일을 드래그하거나 클릭하여 업로드</div>
+        <div class="dz-loaded" id="rs-info" style="display:none"></div>
+        <input type="file" id="file-rs" accept=".csv">
+      </div>
+    </div>
+
+    <div id="rs-preview-wrap" class="hidden">
+      <div class="section-title">데이터 미리보기</div>
+      <div class="tbl-wrap" id="rs-preview-table"></div>
+    </div>
+
+    <div id="rs-settings" class="hidden">
+      <hr>
+      <div class="section-title">⚙️ Reshape 설정</div>
+
+      <div class="radio-tabs">
+        <input type="radio" name="rs-dir" id="rs-w2l" value="w2l" checked>
+        <label for="rs-w2l">📉 Wide → Long (pivot_longer)</label>
+        <input type="radio" name="rs-dir" id="rs-l2w" value="l2w">
+        <label for="rs-l2w">📈 Long → Wide (pivot_wider)</label>
+      </div>
+
+      <!-- WIDE → LONG -->
+      <div id="rs-w2l-opts">
+        <div class="grid-2">
+          <div class="form-group">
+            <label>고정 컬럼 (ID 등, 변환 제외)</label>
+            <div class="multi-select" id="ms-id-cols"></div>
+          </div>
+          <div class="form-group">
+            <label>Long으로 변환할 컬럼 (반복측정)</label>
+            <div class="multi-select" id="ms-value-cols"></div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label>새 키 컬럼명 (names_to)</label>
+            <input type="text" id="rs-names-to" value="time">
+          </div>
+          <div class="form-group">
+            <label>새 값 컬럼명 (values_to)</label>
+            <input type="text" id="rs-values-to" value="score">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>컬럼명 접두사 제거 (없으면 빈칸)</label>
+          <input type="text" id="rs-prefix" placeholder="예: score_t → score_t 제거 후 숫자만">
+        </div>
+      </div>
+
+      <!-- LONG → WIDE -->
+      <div id="rs-l2w-opts" class="hidden">
+        <div class="grid-3">
+          <div class="form-group">
+            <label>행 구분 키 (id_cols)</label>
+            <select id="rs-id-col-w"></select>
+          </div>
+          <div class="form-group">
+            <label>컬럼명이 될 변수 (names_from)</label>
+            <select id="rs-names-from"></select>
+          </div>
+          <div class="form-group">
+            <label>값 변수 (values_from)</label>
+            <select id="rs-values-from"></select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>컬럼명 접두사 (없으면 빈칸)</label>
+          <input type="text" id="rs-names-prefix" placeholder="예: score_">
+        </div>
+      </div>
+
+      <div id="rs-precheck" class="hidden" style="margin-top:14px">
+        <div class="section-title">🔍 사전 진단</div>
+        <div class="grid-4" id="rs-check-metrics"></div>
+        <div id="rs-check-alerts" style="margin-top:10px"></div>
+      </div>
+
+      <button class="btn btn-primary" id="btn-reshape" style="margin-top:14px">▶ Reshape 실행</button>
+    </div>
+
+    <div id="rs-result" class="hidden">
+      <hr>
+      <div class="section-title">✅ Reshape 결과 검증</div>
+      <div class="grid-4" id="rs-metrics"></div>
+
+      <div class="tabs" style="margin-top:16px">
+        <div class="tab-bar">
+          <button class="tab-btn active" data-tab="rt1">📊 결과 미리보기</button>
+          <button class="tab-btn" data-tab="rt2">📋 컬럼 요약</button>
+          <button class="tab-btn" data-tab="rt3">📝 R 코드</button>
+        </div>
+        <div id="rt1" class="tab-pane active">
+          <div class="tbl-wrap" id="rs-result-table"></div>
+        </div>
+        <div id="rt2" class="tab-pane">
+          <div class="tbl-wrap" id="rs-col-summary"></div>
+        </div>
+        <div id="rt3" class="tab-pane">
+          <div class="code-wrap">
+            <button class="copy-btn" onclick="copyCode('rs-rcode')">📋 복사</button>
+            <pre id="rs-rcode"></pre>
+          </div>
+        </div>
+      </div>
+      <button class="btn btn-success" id="btn-dl-rs" style="margin-top:16px">⬇ 결과 CSV 다운로드</button>
+    </div>
+  </div>
+
+
+  <!-- ══════════════ COMBINED PAGE ══════════════ -->
+  <div id="page-combined" class="page">
+    <h1>🚀 Merge + Reshape 통합 워크플로</h1>
+    <p class="subtitle">1수준 × 2수준 Merge 후 Wide → Long 변환하는 HLM 실전 파이프라인입니다.</p>
+
+    <div class="flow">
+      <div class="flow-box">📋 1수준 (Wide)</div>
+      <span class="flow-arrow">+</span>
+      <div class="flow-box">🏫 2수준</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-box">🔗 left_join</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-box">🔄 pivot_longer</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-box">✅ HLM 입력 데이터</div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title"><span class="step-badge">1</span>1수준 (Wide 형태)</div>
+        <div class="drop-zone" id="dz-cm1" onclick="document.getElementById('file-cm1').click()">
+          <div class="dz-icon">📂</div>
+          <div class="dz-text">1수준 CSV 업로드</div>
+          <div class="dz-loaded" id="cm1-info" style="display:none"></div>
+          <input type="file" id="file-cm1" accept=".csv">
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title"><span class="step-badge">2</span>2수준 데이터</div>
+        <div class="drop-zone" id="dz-cm2" onclick="document.getElementById('file-cm2').click()">
+          <div class="dz-icon">📂</div>
+          <div class="dz-text">2수준 CSV 업로드</div>
+          <div class="dz-loaded" id="cm2-info" style="display:none"></div>
+          <input type="file" id="file-cm2" accept=".csv">
+        </div>
+      </div>
+    </div>
+
+    <div id="cm-settings" class="hidden">
+      <hr>
+      <div class="section-title"><span class="step-badge">3</span>공통 키 선택</div>
+      <div id="key-mapper-combined"></div>
+      <div class="form-group" style="max-width:360px;margin-top:14px">
+        <label>Join 유형</label>
+        <select id="cm-jointype">
+          <option value="left">left_join</option>
+          <option value="inner">inner_join</option>
+        </select>
+      </div>
+
+      <div class="section-title" style="margin-top:8px"><span class="step-badge">4</span>Reshape 설정 (Wide → Long)</div>
+      <div class="grid-2">
+        <div class="form-group">
+          <label>고정 컬럼 (변환 제외)</label>
+          <div class="multi-select" id="cm-id-cols"></div>
+        </div>
+        <div class="form-group">
+          <label>Long으로 변환할 반복측정 컬럼</label>
+          <div class="multi-select" id="cm-pivot-cols"></div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="form-group">
+          <label>names_to (새 키 컬럼명)</label>
+          <input type="text" id="cm-names-to" value="time">
+        </div>
+        <div class="form-group">
+          <label>values_to (새 값 컬럼명)</label>
+          <input type="text" id="cm-values-to" value="score">
+        </div>
+      </div>
+
+      <button class="btn btn-primary" id="btn-combined">▶ Merge + Reshape 실행</button>
+    </div>
+
+    <div id="cm-result" class="hidden">
+      <hr>
+      <div class="section-title">✅ 최종 결과 검증</div>
+      <div class="grid-4" id="cm-metrics"></div>
+
+      <div class="tabs" style="margin-top:16px">
+        <div class="tab-bar">
+          <button class="tab-btn active" data-tab="ct1">📊 최종 데이터</button>
+          <button class="tab-btn" data-tab="ct2">🔍 Merge 중간결과</button>
+          <button class="tab-btn" data-tab="ct3">📋 컬럼 요약</button>
+          <button class="tab-btn" data-tab="ct4">📝 R 코드</button>
+        </div>
+        <div id="ct1" class="tab-pane active">
+          <div class="tbl-wrap" id="cm-final-table"></div>
+        </div>
+        <div id="ct2" class="tab-pane">
+          <div class="tbl-wrap" id="cm-merged-table"></div>
+        </div>
+        <div id="ct3" class="tab-pane">
+          <div class="tbl-wrap" id="cm-col-summary"></div>
+        </div>
+        <div id="ct4" class="tab-pane">
+          <div class="code-wrap">
+            <button class="copy-btn" onclick="copyCode('cm-rcode')">📋 복사</button>
+            <pre id="cm-rcode"></pre>
+          </div>
+        </div>
+      </div>
+      <button class="btn btn-success" id="btn-dl-cm" style="margin-top:16px">
+        ⬇ HLM 입력용 CSV 다운로드
+      </button>
+    </div>
+  </div>
+
+</main>
+
+<!-- ══════════════ APPEND PAGE ══════════════ -->
+<div id="page-append" class="page">
+  <h1>➕ 데이터 Append (행 추가)</h1>
+  <p class="subtitle">동일한 구조의 여러 데이터셋을 세로로 쌓습니다. R의 <code>bind_rows()</code>에 해당합니다.</p>
+
+  <div class="card">
+    <div class="card-title">📂 파일 업로드 (여러 개 선택 가능)</div>
+    <div class="drop-zone" id="dz-ap" onclick="document.getElementById('file-ap').click()">
+      <div class="dz-icon">📂</div>
+      <div class="dz-text">CSV 파일을 드래그하거나 클릭 — 여러 파일 동시 선택 가능</div>
+      <div class="dz-loaded" id="ap-info" style="display:none"></div>
+      <input type="file" id="file-ap" accept=".csv" multiple>
+    </div>
+  </div>
+
+  <div id="ap-file-list" class="hidden">
+    <div class="section-title">📋 업로드된 파일 목록</div>
+    <div id="ap-file-cards" style="display:flex;flex-direction:column;gap:10px"></div>
+  </div>
+
+  <div id="ap-settings" class="hidden">
+    <hr>
+    <div class="section-title">⚙️ Append 설정</div>
+    <div class="grid-2">
+      <div class="form-group">
+        <label>컬럼 불일치 처리</label>
+        <select id="ap-mismatch">
+          <option value="fill">NA로 채움 (bind_rows 기본)</option>
+          <option value="common">공통 컬럼만 유지</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>출처 컬럼 추가</label>
+        <select id="ap-source-col">
+          <option value="yes">파일명으로 출처 컬럼 추가 (.id = "source")</option>
+          <option value="no">추가 안 함</option>
+        </select>
+      </div>
+    </div>
+    <div id="ap-col-check" style="margin-bottom:12px"></div>
+    <button class="btn btn-primary" id="btn-append">▶ Append 실행</button>
+  </div>
+
+  <div id="ap-result" class="hidden">
+    <hr>
+    <div class="section-title">✅ Append 결과 검증</div>
+    <div class="grid-4" id="ap-metrics"></div>
+    <div id="ap-alerts" style="margin-top:12px"></div>
+    <div class="tabs" style="margin-top:16px">
+      <div class="tab-bar">
+        <button class="tab-btn active" data-tab="apt1">📊 결과 미리보기</button>
+        <button class="tab-btn" data-tab="apt2">📋 컬럼 요약</button>
+        <button class="tab-btn" data-tab="apt3">📝 R 코드</button>
+      </div>
+      <div id="apt1" class="tab-pane active">
+        <div class="tbl-wrap" id="ap-result-table"></div>
+      </div>
+      <div id="apt2" class="tab-pane">
+        <div class="tbl-wrap" id="ap-col-summary"></div>
+      </div>
+      <div id="apt3" class="tab-pane">
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyCode('ap-rcode')">📋 복사</button>
+          <pre id="ap-rcode"></pre>
+        </div>
+      </div>
+    </div>
+    <button class="btn btn-success" id="btn-dl-ap" style="margin-top:16px">⬇ 결과 CSV 다운로드</button>
+  </div>
+</div>
+
+<!-- ══════════════ IMPUTE PAGE (injected into main) ══════════════ -->
+<script>
+// Impute page HTML injected after DOM ready
+document.addEventListener('DOMContentLoaded', () => {
+  const page = document.createElement('div');
+  page.id = 'page-impute';
+  page.className = 'page';
+  page.innerHTML = `
+<h1>🩹 결측값 처리 (Missing Value Imputation)</h1>
+<p class="subtitle">결측값을 탐색하고 대체 방법을 선택하여 완성된 데이터를 다운로드합니다. Python 코드가 자동 생성됩니다.</p>
+
+<div class="card">
+  <div class="card-title">📂 CSV 업로드</div>
+  <div class="drop-zone" id="dz-imp" onclick="document.getElementById('file-imp').click()">
+    <div class="dz-icon">📂</div>
+    <div class="dz-text">CSV 파일을 드래그하거나 클릭하여 업로드</div>
+    <div class="dz-loaded" id="imp-info" style="display:none"></div>
+    <input type="file" id="file-imp" accept=".csv">
+  </div>
+</div>
+
+<div id="imp-na-summary" class="hidden">
+  <div class="section-title">📊 결측값 현황</div>
+  <div class="grid-4" id="imp-overview-metrics"></div>
+  <div style="margin-top:14px">
+    <div class="tbl-wrap" id="imp-na-table"></div>
+  </div>
+</div>
+
+<div id="imp-pattern-section" class="hidden">
+  <hr>
+  <div class="section-title">🔬 결측값 패턴 분석</div>
+
+  <!-- 탭 -->
+  <div class="tabs">
+    <div class="tab-bar">
+      <button class="tab-btn active" data-tab="pat1">🗺️ 결측 패턴 행렬</button>
+      <button class="tab-btn" data-tab="pat2">🔗 변수 간 결측 상관</button>
+      <button class="tab-btn" data-tab="pat3">📈 행별 결측 분포</button>
+      <button class="tab-btn" data-tab="pat4">🧪 MCAR/MAR/MNAR 진단</button>
+      <button class="tab-btn" data-tab="pat5">📝 Python 분석 코드</button>
+    </div>
+
+    <!-- 탭1: 결측 패턴 행렬 -->
+    <div id="pat1" class="tab-pane active">
+      <p style="font-size:0.8rem;color:var(--muted);margin-bottom:10px">
+        각 행의 결측 패턴을 보여줍니다. 🟥=결측, 🟩=관측. 동일 패턴의 행 수를 오른쪽에 표시합니다.
+      </p>
+      <div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">
+        <div style="overflow-x:auto;flex:1">
+          <canvas id="pat-heatmap" style="display:block"></canvas>
+        </div>
+        <div style="min-width:200px">
+          <div class="card" style="padding:12px">
+            <div style="font-size:0.78rem;font-weight:700;color:var(--muted);margin-bottom:8px">패턴 요약</div>
+            <div id="pat-pattern-list" style="font-size:0.78rem;line-height:1.8"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 탭2: 결측 상관 행렬 -->
+    <div id="pat2" class="tab-pane">
+      <p style="font-size:0.8rem;color:var(--muted);margin-bottom:10px">
+        두 변수의 결측이 동시에 발생하는 경향(결측 공존율)을 보여줍니다. 높을수록 함께 결측될 가능성이 높습니다.
+      </p>
+      <canvas id="pat-corr" style="display:block;margin:0 auto"></canvas>
+      <div id="pat-corr-pairs" style="margin-top:12px"></div>
+    </div>
+
+    <!-- 탭3: 행별 결측 분포 -->
+    <div id="pat3" class="tab-pane">
+      <p style="font-size:0.8rem;color:var(--muted);margin-bottom:10px">
+        각 행(개인)이 몇 개의 결측값을 갖는지 분포를 보여줍니다.
+      </p>
+      <canvas id="pat-rowbar" style="display:block;margin:0 auto;max-width:700px"></canvas>
+      <div id="pat-row-stats" style="margin-top:12px"></div>
+    </div>
+
+    <!-- 탭4: MCAR/MAR/MNAR 진단 -->
+    <div id="pat4" class="tab-pane">
+      <div id="pat-mcar-result"></div>
+    </div>
+
+    <!-- 탭5: Python 코드 -->
+    <div id="pat5" class="tab-pane">
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode('pat-rcode')">📋 복사</button>
+        <pre id="pat-rcode"></pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="imp-recommend" class="hidden">
+  <hr>
+  <div class="section-title">🎯 진단 기반 처리 방법 추천</div>
+  <div id="imp-rec-verdict" style="margin-bottom:12px"></div>
+  <div id="imp-rec-cards" style="display:flex;flex-direction:column;gap:10px"></div>
+</div>
+
+<div id="imp-settings" class="hidden">
+  <hr>
+  <div class="section-title">⚙️ 대체 방법 설정</div>
+
+  <div class="card" style="margin-bottom:14px">
+    <div class="card-title">🌐 전체 적용 (일괄 설정)</div>
+    <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+      <div class="form-group" style="margin:0;min-width:220px">
+        <label>모든 결측 컬럼에 동일 방법 적용</label>
+        <select id="imp-global-method">
+          <option value="">— 개별 설정 사용 —</option>
+          <option value="mean">평균 대체 (Mean)</option>
+          <option value="median">중위수 대체 (Median)</option>
+          <option value="mode">최빈값 대체 (Mode)</option>
+          <option value="zero">0으로 대체</option>
+          <option value="delete">결측 행 제거 (na.omit)</option>
+        </select>
+      </div>
+      <button class="btn btn-primary" id="btn-apply-global" style="width:auto;padding:9px 20px">일괄 적용</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">🔧 컬럼별 개별 설정</div>
+    <div id="imp-col-settings"></div>
+  </div>
+
+  <button class="btn btn-primary" id="btn-impute" style="margin-top:16px">▶ 결측값 처리 실행</button>
+</div>
+
+<div id="imp-result" class="hidden">
+  <hr>
+  <div class="section-title">✅ 처리 결과 검증</div>
+  <div class="grid-4" id="imp-result-metrics"></div>
+  <div id="imp-result-alerts" style="margin-top:12px"></div>
+
+  <div class="tabs" style="margin-top:16px">
+    <div class="tab-bar">
+      <button class="tab-btn active" data-tab="it1">📊 결과 미리보기</button>
+      <button class="tab-btn" data-tab="it2">📋 처리 요약</button>
+      <button class="tab-btn" data-tab="it3">📝 Python 코드</button>
+    </div>
+    <div id="it1" class="tab-pane active">
+      <div class="tbl-wrap" id="imp-result-table"></div>
+    </div>
+    <div id="it2" class="tab-pane">
+      <div class="tbl-wrap" id="imp-process-summary"></div>
+    </div>
+    <div id="it3" class="tab-pane">
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode('imp-rcode')">📋 복사</button>
+        <pre id="imp-rcode"></pre>
+      </div>
+    </div>
+  </div>
+  <button class="btn btn-success" id="btn-dl-imp" style="margin-top:16px">⬇ 결측 처리된 CSV 다운로드</button>
+</div>
+`;
+  document.getElementById('main').appendChild(page);
+  initImpute();
+});
+</script>
+
+<script>
+// ════════════════════════════════════
+//  SHARED HELPERS (global scope)
+// ════════════════════════════════════
+// 전역 공유 유틸리티 함수 — 결측값 처리(Impute), 패턴 분석, 추천 엔진 등 모든 모듈에서 공통으로 사용
+
+// isNA: 값이 결측(null/undefined/빈 문자열/NaN)인지 판별 — NaN 자기 자신과 같지 않은 특성(v!==v) 활용
+function isNA(v) { return v===null||v===undefined||v===''||v!==v; }
+// calcMean: 결측 제외 평균 계산 — filter로 유효값(non-null, non-empty, numeric)만 추려 평균
+function calcMean(vals)   { const n = vals.filter(v=>v!==null&&v!==''&&!isNaN(v)); return n.length ? n.reduce((a,b)=>a+Number(b),0)/n.length : null; }
+// calcMedian: 결측 제외 중앙값 — 정렬 후 홀수/짝수 길이 분기 처리
+function calcMedian(vals) {
+  const n = vals.filter(v=>v!==null&&v!==''&&!isNaN(v)).map(Number).sort((a,b)=>a-b);
+  if (!n.length) return null;
+  const m = Math.floor(n.length/2);
+  return n.length%2===0 ? (n[m-1]+n[m])/2 : n[m];
+}
+// calcMode: 결측 제외 최빈값 — 빈도 객체(freq) 구축 후 내림차순 정렬로 최대 빈도값 반환
+function calcMode(vals) {
+  const freq = {};
+  vals.filter(v=>v!==null&&v!=='').forEach(v=>{freq[v]=(freq[v]||0)+1;});
+  return Object.entries(freq).sort((a,b)=>b[1]-a[1])[0]?.[0] ?? null;
+}
+
+// ════════════════════════════════════
+//  METHOD RECOMMENDATION ENGINE
+// ════════════════════════════════════
+// buildMethodRecommendation: 진단 결과(diag)를 받아 MCAR/MAR/MNAR 메커니즘 판정 후
+//   데이터 특성에 맞는 추천 카드(RECS 배열)를 구성하고 #imp-recommend 패널에 렌더링.
+//   각 카드는 tier(권장 강도), title, desc, badges, applyFn(JS 직접 적용), rcode(Python 코드) 포함.
+function buildMethodRecommendation(rows, cols, diag) {
+  document.getElementById('imp-recommend').classList.remove('hidden');
+
+  const naCols   = diag.naCols;
+  const missRate = diag.totalMissRate * 100;
+  const hasMixed = (() => {
+    const numC = naCols.filter(c=>{
+      const v=rows.find(r=>!isNA(r[c]));
+      return v && !isNaN(Number(v[c]));
+    });
+    return numC.length < naCols.length;
+  })();
+  const allNumeric = naCols.every(c=>{
+    const v=rows.find(r=>!isNA(r[c]));
+    return v && !isNaN(Number(v[c]));
+  });
+
+  // ── 메커니즘 판정 ──
+  // marEvidence(Cohen's d>0.2 쌍 존재)와 결측률(missRate)을 조합해 MCAR/MAR/MAR+MNAR 판정
+  let mechanism, verdictColor, verdictBg, verdictIcon, verdictText, verdictSub;
+  if (!diag.marEvidence && missRate < 20) {
+    mechanism    = 'MCAR';
+    verdictIcon  = '✅';
+    verdictColor = '#065f46'; verdictBg='#d1fae5';
+    verdictText  = 'MCAR 가능성 높음 — 단순 대체 적용 가능';
+    verdictSub   = `결측 변수와 다른 변수 간 평균 차이 없음 (최대 Cohen's d = ${diag.maxCohenD.toFixed(2)}). 결측률 ${missRate.toFixed(1)}% — 편향 없는 대체 가능.`;
+  } else if (diag.marEvidence && missRate < 30) {
+    mechanism    = 'MAR';
+    verdictIcon  = '⚠️';
+    verdictColor = '#713f12'; verdictBg='#fef9c3';
+    verdictText  = 'MAR 가능성 있음 — 다중대체(MICE) 또는 FIML 권장';
+    verdictSub   = `결측 여부와 다른 변수 간 관련성 감지 (최대 Cohen's d = ${diag.maxCohenD.toFixed(2)}). 단순 대체 시 편향 발생 가능. 분석 목적 변수를 모두 포함한 MI 사용 권장.`;
+  } else {
+    mechanism    = 'MAR/MNAR';
+    verdictIcon  = '🔴';
+    verdictColor = '#7f1d1d'; verdictBg='#fee2e2';
+    verdictText  = '고결측률 또는 MNAR 가능성 — 정밀 진단 + 민감도 분석 필요';
+    verdictSub   = `결측률 ${missRate.toFixed(1)}% — 대체 결과에 불확실성이 크므로 여러 방법 적용 후 비교(민감도 분석) 권장.`;
+  }
+
+  document.getElementById('imp-rec-verdict').innerHTML = `
+    <div class="verdict-box" style="background:${verdictBg}">
+      <div class="v-icon">${verdictIcon}</div>
+      <div class="v-text">
+        <h3 style="color:${verdictColor}">판정: ${mechanism} — ${verdictText}</h3>
+        <p>${verdictSub}</p>
+        ${diag.monotone?'<p style="margin-top:4px;color:#6d28d9;font-weight:600">🔁 단조 결측 패턴 감지 — 시계열 대체(LOCF/보간) 병행 고려</p>':''}
+      </div>
+    </div>`;
+
+  // ── 추천 카드 정의 ──
+  const RECS = [];
+
+  // ── TIER 1: 즉시 적용 가능 — MCAR 판정 시 단순 대체(평균/중앙값/리스트와이즈 삭제) 카드 추가 ──
+  if (mechanism === 'MCAR') {
+    RECS.push({
+      tier:'tier1', label:'1순위 추천',
+      title: missRate < 5 ? '리스트와이즈 삭제 (Listwise Deletion)' : '평균 / 중앙값 대체',
+      desc: missRate < 5
+        ? '결측률이 5% 미만으로 낮고 MCAR 가능성이 높습니다. 결측 행 자체를 제거해도 편향이 작습니다.'
+        : 'MCAR 조건에서 평균(연속형) 또는 중앙값(이상치 있을 때) 대체는 무편향 추정을 제공합니다.',
+      badges: ['빠른 실행', 'MCAR에 적합', missRate<5?'결측 <5%':'편향 낮음'],
+      applyFn: missRate < 5 ? `recApply('delete')` : `recApply('mean_median')`,
+      rcode: missRate < 5
+        ? `import pandas as pd\n\ndf = pd.read_csv("your_data.csv")\n\n# Listwise deletion\ndf_clean = df.dropna()\nprint(f"Before: {len(df)} rows / After: {len(df_clean)} rows")`
+        : `import pandas as pd\n\ndf = pd.read_csv("your_data.csv")\n\n# Numeric -> mean, categorical -> mode\nfor col in df.columns:\n    if df[col].isnull().any():\n        if pd.api.types.is_numeric_dtype(df[col]):\n            df[col] = df[col].fillna(df[col].mean())\n        else:\n            df[col] = df[col].fillna(df[col].mode()[0])\n\nprint(df.isnull().sum())`
+    });
+  }
+
+  // 수치형 컬럼만 있는 경우 KNN 대체 카드 추가 (MCAR→2순위, MAR→1순위)
+  if (allNumeric) {
+    RECS.push({
+      tier: mechanism==='MCAR'?'tier1':'tier2', label: mechanism==='MCAR'?'2순위':'1순위 추천',
+      title: 'KNN 대체 (K-Nearest Neighbors)',
+      desc: '유사한 행(이웃)들의 가중 평균으로 결측을 채웁니다. 변수 간 관계를 반영하며 분포를 크게 벗지 않습니다.',
+      badges: ['앱 내 실행 가능', 'MCAR/MAR 적합', '분포 보존'],
+      applyFn: `recApply('knn')`,
+      rcode: `import pandas as pd\nimport numpy as np\nfrom sklearn.impute import KNNImputer\n\ndf = pd.read_csv("your_data.csv")\n\nnumeric_cols = df.select_dtypes(include=[np.number]).columns.tolist()\n\nimputer = KNNImputer(n_neighbors=5)\ndf[numeric_cols] = imputer.fit_transform(df[numeric_cols])\n\nprint(df.isnull().sum())`
+    });
+  }
+
+  // ── TIER 2: MAR 대응 — MICE+PMM(다중대체), RF/CART(혼합형), missForest(대용량) 카드 추가 ──
+  if (mechanism === 'MAR' || mechanism === 'MAR/MNAR') {
+    RECS.push({
+      tier:'tier2', label:'1순위 추천',
+      title: 'MICE + PMM (다중대체, Predictive Mean Matching)',
+      desc: 'MAR 가정에서 가장 권장되는 방법. 회귀 예측 후 실제 관측값 중에서 대체값을 선택하므로 분포를 벗어나지 않습니다. m=20회 반복으로 불확실성을 반영합니다.',
+      badges: ['앱 내 실행 가능', 'MAR 표준', 'PMM 근사 적용'],
+      applyFn: `recApply('mice_pmm')`,
+      rcode: `import pandas as pd\nimport numpy as np\nfrom sklearn.experimental import enable_iterative_imputer\nfrom sklearn.impute import IterativeImputer\n\ndf = pd.read_csv("your_data.csv")\n\nnumeric_cols = df.select_dtypes(include=[np.number]).columns.tolist()\n\n# IterativeImputer: sklearn's MICE equivalent (PMM approximation)\nimputer = IterativeImputer(\n    max_iter=10,\n    random_state=42,\n    sample_posterior=True  # PMM-like stochastic imputation\n)\ndf[numeric_cols] = imputer.fit_transform(df[numeric_cols])\n\n# Verify\nprint(df.isnull().sum())\ndf.to_csv("imputed_data.csv", index=False)`
+    });
+
+    if (hasMixed) {
+      RECS.push({
+        tier:'tier2', label:'혼합형 대안',
+        title: 'MICE + RF/CART (비선형 대체)',
+        desc: '연속형은 랜덤포레스트(rf), 범주형은 CART로 대체. 변수 간 비선형 관계와 상호작용을 자동 포착합니다. 연속형·범주형이 혼재된 데이터에 특히 강합니다.',
+        badges: ['앱 내 실행 가능', '혼합 자료형', 'PMM 근사 적용'],
+        applyFn: `recApply('mice_pmm')`,
+        rcode: `import pandas as pd\nimport numpy as np\nfrom sklearn.experimental import enable_iterative_imputer\nfrom sklearn.impute import IterativeImputer\nfrom sklearn.ensemble import RandomForestRegressor, RandomForestClassifier\n\ndf = pd.read_csv("your_data.csv")\n\nnumeric_cols = df.select_dtypes(include=[np.number]).columns.tolist()\n\n# RF-based iterative imputer\nimputer = IterativeImputer(\n    estimator=RandomForestRegressor(n_estimators=100, random_state=42),\n    max_iter=10,\n    random_state=42\n)\ndf[numeric_cols] = imputer.fit_transform(df[numeric_cols])\n\nprint(df.isnull().sum())\ndf.to_csv("imputed_data.csv", index=False)`
+      });
+    }
+
+    RECS.push({
+      tier:'tier2', label:'대용량 대안',
+      title: 'missForest (랜덤포레스트 단일대체)',
+      desc: '변수를 순환하며 랜덤포레스트로 결측을 채웁니다. OOB 오차로 대체 품질을 자동 평가합니다. 단일대체이므로 표준오차 과소추정 주의.',
+      badges: ['앱 내 실행 가능', '반복 회귀 대체', 'PMM 근사 적용'],
+      applyFn: `recApply('mice_pmm')`,
+      rcode: `import pandas as pd\nimport numpy as np\nfrom sklearn.experimental import enable_iterative_imputer\nfrom sklearn.impute import IterativeImputer\nfrom sklearn.ensemble import RandomForestRegressor\n\ndf = pd.read_csv("your_data.csv")\n\nnumeric_cols = df.select_dtypes(include=[np.number]).columns.tolist()\n\n# missForest-style: random forest iterative imputation\nimputer = IterativeImputer(\n    estimator=RandomForestRegressor(n_estimators=100, random_state=42),\n    max_iter=10,\n    random_state=42,\n    verbose=1\n)\ndf[numeric_cols] = imputer.fit_transform(df[numeric_cols])\n\nprint("OOB-style check (remaining NaN):")\nprint(df.isnull().sum())\ndf.to_csv("imputed_rf.csv", index=False)`
+    });
+  }
+
+  // ── TIER 3: MNAR 대응 — 패턴혼합모형 + δ 민감도 분석 카드 추가 (고결측률/MNAR 판정 시) ──
+  if (mechanism === 'MAR/MNAR') {
+    RECS.push({
+      tier:'tier3', label:'MNAR 대응',
+      title: '패턴혼합모형 + 민감도 분석 (δ-adjustment)',
+      desc: 'MNAR 가능성이 있을 때 결측 패턴별로 별도 분석 후 가중 통합합니다. δ 이동으로 "결측값이 관측값보다 높다/낮다면?" 시나리오를 검토합니다.',
+      badges: ['앱 내 실행 가능', 'Hot Deck 대체', 'MNAR 고위험 시 참고'],
+      applyFn: `recApply('hotdeck')`,
+      rcode: `import pandas as pd\nimport numpy as np\n\ndf = pd.read_csv("your_data.csv")\n\n# Create missingness pattern indicator\ndf['miss_pattern'] = df.isnull().any(axis=1).map({True: 'incomplete', False: 'complete'})\n\n# Delta sensitivity analysis\ndelta_values = [-2, -1, 0, 1, 2]\nresults = []\n\nfor d in delta_values:\n    df_shifted = df.copy()\n    for col in df_shifted.select_dtypes(include=[np.number]).columns:\n        if df_shifted[col].isnull().any():\n            df_shifted[col] = df_shifted[col].fillna(df_shifted[col].mean() + d)\n    # Replace with your analysis model\n    # result = smf.ols("y ~ x1 + x2", data=df_shifted).fit()\n    results.append({'delta': d})  # add estimates here\n\nimport matplotlib.pyplot as plt\npd.DataFrame(results).plot(x='delta', title='Sensitivity: delta adjustment')\nplt.show()`
+    });
+  }
+
+  // ── 시계열/단조 결측 — 단조 결측 패턴 감지 시 LOCF/보간/칼만 필터 카드 추가 ──
+  if (diag.monotone) {
+    RECS.push({
+      tier:'tier-ts', label:'시계열 추천',
+      title: 'LOCF / 보간 / 칼만 필터 (시계열·패널 데이터)',
+      desc: '단조 결측 패턴이 감지되었습니다. 이전 관측값 이월(LOCF), 선형 보간, 또는 칼만 필터로 시계열 구조를 활용한 대체가 효과적입니다.',
+      badges: ['단조 결측', '패널 데이터', '시계열 구조 활용'],
+      applyFn: `recApply('ffill')`,
+      rcode: `import pandas as pd\nimport numpy as np\n\ndf = pd.read_csv("your_data.csv")\n\n# Sort by id and time (adjust column names)\n# df = df.sort_values(['person_id', 'time'])\n\n# Forward fill (LOCF)\ndf_ffill = df.ffill()\n\n# Backward fill (NOCB)\ndf_bfill = df.bfill()\n\n# Linear interpolation\ndf_interp = df.interpolate(method='linear')\n\n# Spline interpolation\ndf_spline = df.interpolate(method='spline', order=3)\n\n# For grouped data (panel):\n# df_panel = (df.groupby('person_id')\n#               .apply(lambda g: g.interpolate(method='linear'))\n#               .reset_index(drop=True))\n\nprint(df_ffill.isnull().sum())\ndf_ffill.to_csv("imputed_ffill.csv", index=False)`
+    });
+  }
+
+  // ── 카드 렌더 ──
+  const tierLabel = { tier1:'🟢 적극 권장', tier2:'🟡 MAR 권장', tier3:'🔴 MNAR 대응', 'tier-ts':'🟣 시계열 특화' };
+  document.getElementById('imp-rec-cards').innerHTML = RECS.map((r,i) => `
+    <div class="rec-card ${r.tier}">
+      <div>
+        <div class="rec-head">
+          <span class="rec-tier">${tierLabel[r.tier]}</span>
+          <span style="font-size:0.7rem;color:var(--muted);font-weight:600">${r.label}</span>
+        </div>
+        <div class="rec-title">${r.title}</div>
+        <div class="rec-desc" style="margin-top:5px">${r.desc}</div>
+        <div class="rec-meta">${r.badges.map(b=>`<span class="rec-badge">${b}</span>`).join('')}</div>
+        <div class="rec-code-block" id="rec-code-${i}">
+          <div class="code-wrap" style="margin-top:8px">
+            <button class="copy-btn" onclick="copyCode('rec-pre-${i}')">📋 복사</button>
+            <pre id="rec-pre-${i}"></pre>
+          </div>
+        </div>
+      </div>
+      <div class="rec-actions">
+        ${r.applyFn
+          ? `<button class="btn-rec-apply" onclick="${r.applyFn}">▶ 앱에서 적용</button>`
+          : `<button class="btn-rec-apply" style="background:#94a3b8;cursor:not-allowed" disabled>Python에서만 실행</button>`}
+        <button class="btn-rec-code" onclick="toggleRecCode(${i})">📋 Python 코드 보기</button>
+      </div>
+    </div>`).join('');
+  // innerHTML로 카드 구조를 렌더링한 뒤, Python 코드(rcode)는 textContent로 별도 삽입.
+  // textContent를 사용하는 이유: rcode 문자열에 < > & 등 HTML 특수문자가 포함될 수 있어
+  // innerHTML로 직접 대입 시 HTML 파싱 오류 또는 XSS(HTML injection) 위험이 있기 때문.
+  RECS.forEach((r, i) => {
+    const pre = document.getElementById(`rec-pre-${i}`);
+    if (pre) pre.textContent = r.rcode;
+  });
+}
+
+function toggleRecCode(i) {
+  const el = document.getElementById(`rec-code-${i}`);
+  el.classList.toggle('open');
+  const btn = el.previousElementSibling.querySelector('.btn-rec-code');
+  if (btn) btn.textContent = el.classList.contains('open') ? '📋 Python 코드 닫기' : '📋 Python 코드 보기';
+}
+
+// recApply: 추천 카드의 "앱에서 적용" 버튼이 호출하는 함수.
+//   진단 결과(S.mcarDiag)에서 결측 컬럼 목록을 가져와 선택한 method를 일괄로 설정.
+//   각 컬럼의 드롭다운(#imp-method-{col})의 값을 변경하고 _impMethodChange 콜백을 실행해 UI 상태 동기화.
+function recApply(method) {
+  if (!S.mcarDiag) return;
+  const naCols = S.mcarDiag.naCols;
+  // 모든 결측 컬럼에 선택 메서드 일괄 적용
+  if (method === 'delete') {
+    naCols.forEach(c => {
+      const sel = document.getElementById(`imp-method-${c}`);
+      if (sel) { sel.value = 'delete'; window._impMethodChange(c, 'delete'); }
+    });
+    showToast('✓ 모든 결측 컬럼: 행 제거 설정 완료');
+  } else if (method === 'mean_median') {
+    naCols.forEach(c => {
+      const rows = window._impDataRef || [];
+      const vals = rows.map(r=>r[c]).filter(v=>v!==null&&v!==undefined&&v!=='');
+      const isN  = vals.some(v=>!isNaN(Number(v)));
+      const meth = isN ? 'mean' : 'mode';
+      const sel  = document.getElementById(`imp-method-${c}`);
+      if (sel) { sel.value = meth; window._impMethodChange(c, meth); }
+    });
+    showToast('✓ 수치형→평균, 범주형→최빈값 설정 완료');
+  } else if (method === 'knn') {
+    naCols.forEach(c => {
+      const sel = document.getElementById(`imp-method-${c}`);
+      if (sel) { sel.value = 'knn'; window._impMethodChange(c, 'knn'); }
+    });
+    showToast('✓ KNN 대체 설정 완료');
+  } else if (method === 'ffill') {
+    naCols.forEach(c => {
+      const sel = document.getElementById(`imp-method-${c}`);
+      if (sel) { sel.value = 'ffill'; window._impMethodChange(c, 'ffill'); }
+    });
+    showToast('✓ 전방 채우기(LOCF) 설정 완료');
+  } else if (method === 'mice_pmm') {
+    naCols.forEach(c => {
+      const sel = document.getElementById(`imp-method-${c}`);
+      if (sel) { sel.value = 'mice_pmm'; window._impMethodChange(c, 'mice_pmm'); }
+    });
+    showToast('✓ 회귀 대체(PMM 근사) 설정 완료 — ▶ 실행 버튼을 눌러 적용하세요');
+  } else if (method === 'hotdeck') {
+    naCols.forEach(c => {
+      const sel = document.getElementById(`imp-method-${c}`);
+      if (sel) { sel.value = 'hotdeck'; window._impMethodChange(c, 'hotdeck'); }
+    });
+    showToast('✓ Hot Deck 설정 완료 — ▶ 실행 버튼을 눌러 적용하세요');
+  }
+  // 설정 섹션으로 스크롤
+  document.getElementById('imp-settings').scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+// ════════════════════════════════════
+//  MISSING VALUE PATTERN ANALYSIS
+// ════════════════════════════════════
+// buildPatternAnalysis: 결측값 패턴 분석 메인 함수.
+//   5개 탭을 순서대로 구성:
+//   TAB1: 결측 패턴 히트맵 (Canvas) — 행×열 결측 여부를 적색(결측)/녹색(관측) 색상으로 표현
+//   TAB2: φ(파이) 상관 행렬 (Canvas) — 두 컬럼의 결측이 함께 발생하는 정도 (이진 상관계수)
+//   TAB3: 행별 결측 수 분포 막대 (Canvas) — 각 행에 결측이 몇 개 있는지 빈도 분포
+//   TAB4: MCAR/MAR/MNAR 자동 진단 — Cohen's d 기반 결측 여부별 평균 차이 비교
+//   TAB5: Python 분석 코드 생성 — 위 분석을 재현하는 pandas/missingno 코드 출력
+function buildPatternAnalysis(rows, cols) {
+  const naCols = cols.filter(c => rows.some(r => isNA(r[c])));
+  if (!naCols.length) return;
+
+  // ── 공통 유틸 ──
+  function naVec(col) { return rows.map(r => isNA(r[col]) ? 1 : 0); }
+  const naMatrix = naCols.map(c => naVec(c)); // [col][row]
+
+  // ═══════════════════════════════
+  // TAB1: 결측 패턴 행렬 히트맵
+  // ═══════════════════════════════
+  (() => {
+    // 패턴 집계 (최대 200행 샘플링)
+    const sample = rows.length > 200 ? rows.filter((_,i)=>i%Math.ceil(rows.length/200)===0) : rows;
+    const patternMap = {};
+    sample.forEach(r => {
+      const key = naCols.map(c=>isNA(r[c])?'1':'0').join('');
+      patternMap[key] = (patternMap[key]||0) + 1;
+    });
+    const patterns = Object.entries(patternMap).sort((a,b)=>b[1]-a[1]);
+
+    // 동적 셀 폭: 회전 레이블이 겹치지 않도록 컬럼 수·이름 길이 기반 계산
+    const MAX_LBL = 8;
+    const CHAR_PX = 6.5;
+    const lblLen  = Math.min(Math.max(...naCols.map(c=>c.length)), MAX_LBL);
+    const lblPx   = lblLen * CHAR_PX;
+    const CW      = Math.max(30, Math.ceil(lblPx * Math.SQRT2 / 2) + 6); // 회전 후 수평 투영 + 여백
+    const CH = 22;
+    const PAD_L   = 110;
+    const PAD_T   = Math.max(65, Math.ceil(lblPx * Math.SQRT2 / 2) + 22); // 회전 후 수직 투영 + 여백
+    const PAD_R   = 90, PAD_B = 24;
+    const W = PAD_L + naCols.length * CW + PAD_R;
+    const H = PAD_T + patterns.length * CH + PAD_B;
+
+    const canvas = document.getElementById('pat-heatmap');
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0,0,W,H);
+
+    // 컬럼 헤더 (회전 -45°)
+    ctx.font = '600 11px Segoe UI'; ctx.textAlign='left'; ctx.fillStyle='#475569';
+    naCols.forEach((c,i) => {
+      const lbl = c.length > MAX_LBL ? c.slice(0, MAX_LBL) + '…' : c;
+      ctx.save();
+      ctx.translate(PAD_L + i*CW + CW/2, PAD_T - 6);
+      ctx.rotate(-Math.PI/4);
+      ctx.fillText(lbl, 0, 0);
+      ctx.restore();
+    });
+
+    patterns.forEach(([pat, cnt], ri) => {
+      const y = PAD_T + ri * CH;
+      // 행 번호
+      ctx.font='11px Segoe UI'; ctx.textAlign='right'; ctx.fillStyle='#94a3b8';
+      ctx.fillText(`#${ri+1}`, PAD_L - 6, y + CH/2 + 4);
+
+      // 셀
+      pat.split('').forEach((bit, ci) => {
+        const x = PAD_L + ci * CW;
+        const isMissing = bit === '1';
+        ctx.fillStyle = isMissing ? '#ef4444' : '#22c55e';
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(x+2, y+2, CW-4, CH-4, 3)
+                       : ctx.rect(x+2, y+2, CW-4, CH-4);
+        ctx.fill();
+      });
+
+      // 빈도
+      ctx.font='bold 11px Segoe UI'; ctx.textAlign='left'; ctx.fillStyle='#374151';
+      const pct = (cnt/sample.length*100).toFixed(0);
+      ctx.fillText(`${cnt}행 (${pct}%)`, PAD_L + naCols.length*CW + 6, y + CH/2 + 4);
+    });
+
+    // 범례
+    ctx.fillStyle='#ef4444'; ctx.fillRect(PAD_L, H-20, 14, 12);
+    ctx.fillStyle='#374151'; ctx.font='11px Segoe UI'; ctx.textAlign='left';
+    ctx.fillText('결측', PAD_L+18, H-10);
+    ctx.fillStyle='#22c55e'; ctx.fillRect(PAD_L+60, H-20, 14, 12);
+    ctx.fillText('관측', PAD_L+78, H-10);
+
+    // 패턴 요약 텍스트
+    const listEl = document.getElementById('pat-pattern-list');
+    const completeKey = '0'.repeat(naCols.length);
+    const completePat = patternMap[completeKey] || 0;
+    listEl.innerHTML =
+      `<b>총 패턴 수:</b> ${patterns.length}가지<br>` +
+      `<b>완전 관측 패턴:</b> ${completePat}행<br>` +
+      `<b>결측 포함 패턴:</b> ${patterns.length - (patternMap[completeKey]?1:0)}가지<br><br>` +
+      `<b>상위 패턴:</b><br>` +
+      patterns.slice(0,5).map(([p,c],i) => {
+        const missCols = naCols.filter((_,j)=>p[j]==='1');
+        return `<span style="color:var(--muted)">#${i+1}</span> ${c}행<br>
+                <span style="font-size:0.7rem;color:${missCols.length?'#dc2626':'#16a34a'}">${missCols.length?'결측: '+missCols.join(', '):'완전 관측'}</span>`;
+      }).join('<br>');
+  })();
+
+  // ═══════════════════════════════
+  // TAB2: 결측 공존 상관 행렬
+  // ═══════════════════════════════
+  (() => {
+    if (naCols.length < 2) {
+      document.getElementById('pat-corr').style.display='none';
+      document.getElementById('pat-corr-pairs').innerHTML =
+        '<div class="alert alert-info">결측 있는 컬럼이 2개 이상일 때 상관 행렬을 표시합니다.</div>';
+      return;
+    }
+    const n = naCols.length;
+    // φ(파이) 계수: 두 이진변수 간 상관
+    function phi(a, b) {
+      let n11=0,n10=0,n01=0,n00=0;
+      for(let i=0;i<rows.length;i++){
+        const ai=isNA(rows[i][a])?1:0, bi=isNA(rows[i][b])?1:0;
+        if(ai&&bi)n11++; else if(ai&&!bi)n10++; else if(!ai&&bi)n01++; else n00++;
+      }
+      const denom=Math.sqrt((n11+n10)*(n01+n00)*(n11+n01)*(n10+n00));
+      return denom===0 ? 0 : (n11*n00-n10*n01)/denom;
+    }
+
+    // 동적 셀 크기: 레이블 겹침 방지
+    const _lblPx2 = Math.min(Math.max(...naCols.map(c=>c.length)), 8) * 6.5;
+    const SZ = Math.max(36, Math.ceil(_lblPx2 * Math.SQRT2 / 2) + 8);
+    const PAD = Math.max(90, Math.ceil(_lblPx2 * Math.SQRT2 / 2) + 30);
+    const canvas=document.getElementById('pat-corr');
+    canvas.width=PAD+n*SZ+10; canvas.height=PAD+n*SZ+10;
+    const ctx=canvas.getContext('2d');
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    const highPairs=[];
+    for(let i=0;i<n;i++){
+      for(let j=0;j<n;j++){
+        const v=i===j?1:phi(naCols[i],naCols[j]);
+        // 색상: 빨강(+1) → 흰색(0) → 파랑(-1)
+        const abs=Math.abs(v), sign=v>=0;
+        const r2=sign?255:Math.round(255*(1-abs));
+        const g2=Math.round(255*(1-abs));
+        const b2=sign?Math.round(255*(1-abs)):255;
+        ctx.fillStyle=`rgb(${r2},${g2},${b2})`;
+        ctx.fillRect(PAD+j*SZ, PAD+i*SZ, SZ-1, SZ-1);
+        // 값 텍스트
+        ctx.fillStyle=abs>0.5?'#fff':'#374151';
+        ctx.font='bold 10px Segoe UI'; ctx.textAlign='center';
+        ctx.fillText(v.toFixed(2), PAD+j*SZ+SZ/2, PAD+i*SZ+SZ/2+4);
+        if(i!==j && Math.abs(v)>=0.3) highPairs.push({a:naCols[i],b:naCols[j],v});
+      }
+      // 레이블 (행: 가로, 열: 회전)
+      const _lbl = naCols[i].length>8?naCols[i].slice(0,8)+'…':naCols[i];
+      ctx.fillStyle='#475569'; ctx.font='11px Segoe UI';
+      ctx.textAlign='right';
+      ctx.fillText(_lbl, PAD-4, PAD+i*SZ+SZ/2+4);
+      ctx.textAlign='left';
+      ctx.save(); ctx.translate(PAD+i*SZ+SZ/2, PAD-6);
+      ctx.rotate(-Math.PI/4);
+      ctx.fillText(_lbl, 0, 0);
+      ctx.restore();
+    }
+
+    // 범례
+    const unique=highPairs.filter((p,i,a)=>i===a.findIndex(q=>q.a===p.b&&q.b===p.a));
+    document.getElementById('pat-corr-pairs').innerHTML = unique.length
+      ? `<div class="section-title" style="margin-top:12px">주목할 결측 공존 쌍 (|φ| ≥ 0.3)</div>
+         <div style="display:flex;flex-wrap:wrap;gap:8px">
+         ${unique.map(p=>`<span style="background:${p.v>0?'#fee2e2':'#dbeafe'};color:${p.v>0?'#7f1d1d':'#1e3a8a'};padding:4px 10px;border-radius:12px;font-size:0.78rem;font-weight:600">
+           ${p.a} ↔ ${p.b}: φ=${p.v.toFixed(3)} ${p.v>0?'(함께 결측↑)':'(반대로 결측↑)'}
+         </span>`).join('')}</div>`
+      : '<div class="alert alert-info" style="margin-top:8px">φ ≥ 0.3 이상의 강한 결측 공존 쌍이 없습니다.</div>';
+  })();
+
+  // ═══════════════════════════════
+  // TAB3: 행별 결측 수 분포
+  // ═══════════════════════════════
+  (() => {
+    const rowNAs = rows.map(r => cols.filter(c=>isNA(r[c])).length);
+    const maxNA = Math.max(...rowNAs);
+    const freq = Array(maxNA+1).fill(0);
+    rowNAs.forEach(n => freq[n]++);
+
+    const BW=Math.max(28, Math.min(60, Math.floor(540/Math.max(freq.length,1))));
+    const PAD_L=50, PAD_T=20, PAD_B=50, H_AREA=180;
+    const W=PAD_L+freq.length*BW+20, H=PAD_T+H_AREA+PAD_B;
+    const maxFreq=Math.max(...freq);
+
+    const canvas=document.getElementById('pat-rowbar');
+    canvas.width=W; canvas.height=H;
+    const ctx=canvas.getContext('2d');
+    ctx.clearRect(0,0,W,H);
+
+    freq.forEach((f,i)=>{
+      const bh=f/maxFreq*H_AREA;
+      const x=PAD_L+i*BW, y=PAD_T+H_AREA-bh;
+      const pct=f/rows.length;
+      ctx.fillStyle=i===0?'#22c55e':pct>0.2?'#ef4444':'#f59e0b';
+      ctx.beginPath();
+      ctx.roundRect?ctx.roundRect(x+4,y,BW-8,bh,3):ctx.rect(x+4,y,BW-8,bh);
+      ctx.fill();
+      // 빈도
+      if(f>0){ ctx.fillStyle='#374151'; ctx.font='bold 10px Segoe UI'; ctx.textAlign='center';
+               ctx.fillText(f, x+BW/2, y-3); }
+      // x축 레이블
+      ctx.fillStyle='#64748b'; ctx.font='11px Segoe UI';
+      ctx.fillText(i, x+BW/2, PAD_T+H_AREA+16);
+    });
+    // 축 레이블
+    ctx.fillStyle='#475569'; ctx.font='12px Segoe UI'; ctx.textAlign='center';
+    ctx.fillText('결측값 수', PAD_L+freq.length*BW/2, H-4);
+    ctx.save(); ctx.translate(14, PAD_T+H_AREA/2);
+    ctx.rotate(-Math.PI/2); ctx.fillText('행 수', 0, 0); ctx.restore();
+
+    // 통계 요약
+    const zeroNA = freq[0], withNA = rows.length - zeroNA;
+    const avgNA  = (rowNAs.reduce((a,b)=>a+b,0)/rows.length).toFixed(2);
+    const maxRow = rowNAs.filter(n=>n===maxNA).length;
+    document.getElementById('pat-row-stats').innerHTML = `
+      <div class="grid-4" style="margin-top:8px">
+        ${metricCard(zeroNA.toLocaleString(), `완전 관측 행 (결측 0개)`, zeroNA===rows.length?'ok':'warn')}
+        ${metricCard(withNA.toLocaleString(), `결측 포함 행`, withNA>0?'warn':'ok')}
+        ${metricCard(avgNA, '행 평균 결측 수')}
+        ${metricCard(maxRow+'행', `최대 ${maxNA}개 결측`)}
+      </div>`;
+  })();
+
+  // ═══════════════════════════════
+  // TAB4: MCAR / MAR / MNAR 진단
+  // ═══════════════════════════════
+  (() => {
+    const results = [];
+
+    // ① 완전 관측 행과 결측 행의 관측값 평균 비교 (t-test 근사)
+    // 각 결측 컬럼(misCol)에 대해, 결측 행과 관측 행의 다른 수치형 변수(obsCo) 평균을 비교.
+    naCols.forEach(misCol => {
+      const numObsCols = cols.filter(c => c !== misCol && !isNA(rows[0][c]) &&
+        rows.some(r => !isNA(r[c]) && !isNaN(Number(r[c]))));
+      numObsCols.slice(0,3).forEach(obsCo => {
+        const miss  = rows.filter(r =>  isNA(r[misCol]) && !isNA(r[obsCo])).map(r=>Number(r[obsCo]));
+        const obs   = rows.filter(r => !isNA(r[misCol]) && !isNA(r[obsCo])).map(r=>Number(r[obsCo]));
+        if (miss.length<3 || obs.length<3) return;
+        const meanM = miss.reduce((a,b)=>a+b,0)/miss.length;
+        const meanO = obs.reduce((a,b)=>a+b,0)/obs.length;
+        const varM  = miss.reduce((a,b)=>a+(b-meanM)**2,0)/(miss.length-1);
+        const varO  = obs.reduce((a,b)=>a+(b-meanO)**2,0)/(obs.length-1);
+        const se    = Math.sqrt(varM/miss.length + varO/obs.length);
+        const t     = se>0 ? Math.abs(meanM-meanO)/se : 0;
+        const diff  = Math.abs(meanM-meanO);
+        // Cohen's d: pooled SD 기반 효과크기 — d = |평균차| / sqrt((varM+varO)/2)
+        // pooled SD는 두 집단의 분산 평균에 제곱근을 취한 값
+        const pooledSD = Math.sqrt((varM+varO)/2);
+        const d     = pooledSD>0 ? diff/pooledSD : 0; // Cohen's d
+        // d > 0.2이면 "작은 효과크기" 이상으로, 결측 여부와 해당 변수 간 관련성(MAR 근거)으로 판단
+        if (d > 0.2) results.push({ misCol, obsCo, meanM, meanO, t, d });
+      });
+    });
+
+    // ② 결측 비율 일관성 (MCAR 힌트: 시간/집단별 결측 비율이 유사한지)
+    const totalMissRate = naCols.reduce((s,c)=>s+rows.filter(r=>isNA(r[c])).length,0) /
+                          (naCols.length * rows.length);
+
+    // ③ 단조 결측 패턴 감지 (시계열 데이터에서 많음)
+    // monotone missing: 어떤 행에서 결측이 시작되면 이후 컬럼도 모두 결측인 패턴.
+    // 각 행을 naCols 순서로 순회하며 결측이 시작된 뒤 관측값이 나오면 단조 패턴 아님(mono=false).
+    let monotone = false;
+    if (naCols.length >= 2) {
+      let mono = true;
+      rows.forEach(r => {
+        let foundMiss = false;
+        for (let i=0; i<naCols.length; i++) {
+          if (isNA(r[naCols[i]])) foundMiss = true;
+          else if (foundMiss) { mono = false; break; }
+        }
+      });
+      monotone = mono;
+    }
+
+    const el = document.getElementById('pat-mcar-result');
+    let html = `
+    <div class="grid-3" style="margin-bottom:16px">
+      <div class="mcar-card mcar">
+        <div class="mcar-title">MCAR (완전 무작위 결측)</div>
+        <div class="mcar-desc">결측 발생이 완전히 무작위 — 어떤 변수와도 관련 없음.<br>가장 이상적인 상황. 단순 대체(평균·중앙값)가 편향 없이 적용 가능.</div>
+        <span class="mcar-indicator ${results.length===0?'ind-likely':'ind-check'}">
+          ${results.length===0?'✓ 가능성 높음':'△ 추가 검토 필요'}</span>
+      </div>
+      <div class="mcar-card mar">
+        <div class="mcar-title">MAR (무작위 결측)</div>
+        <div class="mcar-desc">결측이 다른 관측된 변수와 관련 있음 (결측 변수 자체와는 무관).<br>다중대체(MICE), 회귀대체, FIML이 적합.</div>
+        <span class="mcar-indicator ${results.length>0?'ind-possible':'ind-check'}">
+          ${results.length>0?'△ 가능성 있음':'- 명확한 근거 없음'}</span>
+      </div>
+      <div class="mcar-card mnar">
+        <div class="mcar-title">MNAR (비무작위 결측)</div>
+        <div class="mcar-desc">결측이 결측 변수 자체의 값과 관련 있음 (예: 소득 높은 사람이 소득 미응답).<br>가장 까다로운 경우 — 감도 분석(sensitivity analysis) 필요.</div>
+        <span class="mcar-indicator ind-check">- 관측 데이터만으로 확인 불가</span>
+      </div>
+    </div>`;
+
+    html += `<div class="section-title">🔎 자동 진단 결과</div>`;
+
+    if (results.length === 0) {
+      html += `<div class="alert alert-success">✓ 결측 있는 컬럼과 다른 수치형 변수 간 평균 차이 없음 (Cohen's d < 0.2) — <b>MCAR 가능성 있음</b></div>`;
+    } else {
+      html += `<div class="alert alert-warn">⚠️ 결측 여부에 따라 다른 변수의 평균이 다름 — <b>MAR 가능성 있음</b>. 단순 대체 시 편향 주의.</div>`;
+      html += `<div class="tbl-wrap" style="margin-top:8px">${renderTable(
+        results.map(r=>({
+          '결측 컬럼': r.misCol,
+          '비교 변수': r.obsCo,
+          '결측 행 평균': r.meanM.toFixed(3),
+          '관측 행 평균': r.meanO.toFixed(3),
+          "Cohen's d": r.d.toFixed(3),
+          '해석': r.d>0.5?'큰 차이 ⚠️':r.d>0.2?'중간 차이 △':'작은 차이'
+        })),
+        ['결측 컬럼','비교 변수','결측 행 평균','관측 행 평균','Cohen\'s d','해석'], 20
+      )}</div>`;
+    }
+
+    if (monotone) {
+      html += `<div class="alert alert-warn" style="margin-top:8px">⚠️ <b>단조 결측 패턴(Monotone Missing)</b> 감지 — 앞 시점에 결측이 있으면 이후 시점도 결측. 시계열 탈락(attrition) 데이터일 가능성.</div>`;
+    }
+
+    html += `
+    <div class="card" style="margin-top:12px;padding:14px">
+      <div style="font-size:0.82rem;font-weight:700;margin-bottom:8px">📌 결측 유형별 권장 대체 전략</div>
+      <table style="width:100%;border-collapse:collapse;font-size:0.8rem">
+        <thead><tr style="background:#f1f5f9">
+          <th style="padding:7px 10px">결측 유형</th>
+          <th style="padding:7px 10px">권장 방법</th>
+          <th style="padding:7px 10px">R 함수</th>
+          <th style="padding:7px 10px">주의사항</th>
+        </tr></thead>
+        <tbody>
+          <tr><td style="padding:7px 10px">MCAR</td><td style="padding:7px 10px">평균·중앙값·리스트와이즈 삭제</td><td style="padding:7px 10px"><code>mean(), na.omit()</code></td><td style="padding:7px 10px">결측 5% 미만 시 안전</td></tr>
+          <tr style="background:#f8fafc"><td style="padding:7px 10px">MAR</td><td style="padding:7px 10px">다중대체(MICE), 회귀대체, FIML</td><td style="padding:7px 10px"><code>mice::mice()</code></td><td style="padding:7px 10px">분석 변수 모두 포함</td></tr>
+          <tr><td style="padding:7px 10px">MNAR</td><td style="padding:7px 10px">감도 분석, 선택 모형</td><td style="padding:7px 10px"><code>sampleSelection</code></td><td style="padding:7px 10px">가정 검토 필수</td></tr>
+          <tr style="background:#f8fafc"><td style="padding:7px 10px">시계열/패널</td><td style="padding:7px 10px">전·후방 채우기, 보간</td><td style="padding:7px 10px"><code>zoo::na.locf()</code></td><td style="padding:7px 10px">단조 결측일 때 유효</td></tr>
+        </tbody>
+      </table>
+    </div>`;
+
+    el.innerHTML = html;
+
+    // 진단 결과 전역 저장 → 추천 엔진에서 참조
+    S.mcarDiag = {
+      marEvidence:  results.length > 0,
+      maxCohenD:    results.length ? Math.max(...results.map(r=>r.d)) : 0,
+      monotone,
+      totalMissRate,
+      naCols,
+      marPairs: results.map(r=>({misCol:r.misCol, obsCo:r.obsCo, d:r.d}))
+    };
+    // 추천 패널 갱신
+    buildMethodRecommendation(rows, cols, S.mcarDiag);
+  })();
+
+  // ═══════════════════════════════
+  // TAB5: Python 분석 코드
+  // ═══════════════════════════════
+  document.getElementById('pat-rcode').textContent =
+`import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import missingno as msno
+from sklearn.impute import KNNImputer
+from sklearn.experimental import enable_iterative_imputer
+from sklearn.impute import IterativeImputer
+
+df = pd.read_csv("your_data.csv")
+
+# ── 1. Missing value summary ─────────────────
+print("Missing count:")
+print(df.isnull().sum())
+print("\\nMissing rate (%):")
+print(df.isnull().mean() * 100)
+print(f"\\nComplete rows: {df.dropna().shape[0]} / {df.shape[0]}")
+
+# ── 2. Missing pattern visualization ─────────
+msno.matrix(df)          # Missing pattern matrix
+plt.title("Missing Pattern Matrix")
+plt.show()
+
+msno.heatmap(df)         # Co-missingness correlation
+plt.title("Missing Correlation Heatmap")
+plt.show()
+
+msno.bar(df)             # Missing rate bar chart
+plt.title("Missing Rate per Column")
+plt.show()
+
+msno.dendrogram(df)      # Hierarchical clustering of missing patterns
+plt.show()
+
+# ── 3. MCAR test (Little's test) ─────────────
+# pip install pyampute
+try:
+    from pyampute.exploration.mcar_statistical_tests import MCARTest
+    mcar = MCARTest(method="little")
+    p_val = mcar.little_mcar_test(df)
+    print(f"\\nLittle's MCAR test p-value: {p_val:.4f}")
+    print("→ p > 0.05: MCAR 가능성" if p_val > 0.05 else "→ p <= 0.05: MAR/MNAR 가능성")
+except ImportError:
+    print("pip install pyampute  # for Little's MCAR test")
+
+# ── 4. MAR evidence: mean comparison by missing flag ─
+for col in df.columns[df.isnull().any()]:
+    flag = df[col].isnull()
+    num_cols = df.select_dtypes(include=[np.number]).columns.difference([col])
+    for nc in num_cols[:3]:
+        m0 = df.loc[~flag, nc].mean()
+        m1 = df.loc[ flag, nc].mean()
+        diff = abs(m0 - m1)
+        if diff > 0:
+            print(f"{col} missing | {nc}: mean_obs={m0:.3f}, mean_miss={m1:.3f}, diff={diff:.3f}")`;
+}
+
+// ════════════════════════════════════
+//  IMPUTATION ENGINE
+// ════════════════════════════════════
+// initImpute: 결측값 처리 페이지의 모든 이벤트와 상태를 초기화하는 함수.
+//   내부 클로저로 impData(업로드된 원본 데이터), impCols(컬럼 목록),
+//   impColSettings(컬럼별 대체 방법 설정) 상태를 관리.
+//   파이프라인: 파일 업로드 → 요약 → 패턴 분석 → 컬럼별 설정 → 실행 → 결과 → Python 코드 생성
+function initImpute() {
+  let impData = null, impCols = [], impColSettings = {};
+
+  const METHODS = {
+    mean:      '평균 대체 (Mean)',
+    median:    '중위수 대체 (Median)',
+    mode:      '최빈값 대체 (Mode)',
+    zero:      '0으로 대체',
+    fixed:     '지정값 대체',
+    ffill:     '전방 채우기 (Forward Fill)',
+    bfill:     '후방 채우기 (Backward Fill)',
+    interp:    '선형 보간 (Interpolation)',
+    knn:       'KNN 대체 (K=5 이웃)',
+    mice_pmm:  '회귀 대체 (PMM 근사)',
+    hotdeck:   'Hot Deck (무작위 기증자)',
+    delete:    '결측 행 제거',
+    none:      '처리 안 함',
+  };
+
+  const METHOD_OPTS = Object.entries(METHODS)
+    .map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+
+  function numericCols(rows, cols) {
+    return cols.filter(c => rows.some(r => !isNA(r[c]) && !isNaN(Number(r[c]))));
+  }
+
+  // applyImpute: 각 컬럼의 settings에 따라 결측값을 실제 대체하는 핵심 함수.
+  //   지원 방법: mean(평균), median(중앙값), mode(최빈값), zero(0), fixed(지정값),
+  //             ffill(전방채우기/LOCF), bfill(후방채우기), interp(선형보간),
+  //             knn(K-최근접이웃), mice_pmm(OLS회귀+PMM근사), hotdeck(무작위기증자), delete(행제거)
+  //   mice_pmm: 가장 상관 높은 예측변수로 OLS 회귀 후 PMM(Predictive Mean Matching) 3회 반복.
+  //   hotdeck: 관측된 값 중 무작위 기증자(donor)를 선택해 결측을 대체.
+  function applyImpute(rows, cols, settings) {
+    const result = rows.map(r => ({...r}));
+    const log = [];
+    const deleteRows = new Set();
+
+    cols.forEach(col => {
+      const s = settings[col];
+      if (!s || s.method === 'none') return;
+      const vals = result.map(r => r[col]);
+      const naIdx = vals.reduce((a,v,i) => { if(isNA(v)) a.push(i); return a; }, []);
+      if (!naIdx.length) return;
+
+      if (s.method === 'delete') {
+        naIdx.forEach(i => deleteRows.add(i));
+        log.push({ col, method: '결측 행 제거', value: '—', count: naIdx.length });
+        return;
+      }
+
+      let fillVal = null;
+      if (s.method === 'mean')   fillVal = calcMean(vals);
+      if (s.method === 'median') fillVal = calcMedian(vals);
+      if (s.method === 'mode')   fillVal = calcMode(vals);
+      if (s.method === 'zero')   fillVal = 0;
+      if (s.method === 'fixed')  fillVal = isNaN(Number(s.fixed)) ? s.fixed : Number(s.fixed);
+
+      if (s.method === 'ffill') {
+        let last = null;
+        result.forEach(r => { if (!isNA(r[col])) last=r[col]; else if(last!==null) r[col]=last; });
+        log.push({ col, method: METHODS.ffill, value: '직전값', count: naIdx.length });
+        return;
+      }
+      if (s.method === 'bfill') {
+        let next = null;
+        for (let i=result.length-1;i>=0;i--) {
+          if (!isNA(result[i][col])) next=result[i][col];
+          else if (next!==null) result[i][col]=next;
+        }
+        log.push({ col, method: METHODS.bfill, value: '직후값', count: naIdx.length });
+        return;
+      }
+      if (s.method === 'knn') {
+        // KNN 대체: 수치형 컬럼 기반 유클리드 거리
+        const numCols = cols.filter(c2 => c2 !== col &&
+          result.some(r=>!isNA(r[c2])&&!isNaN(Number(r[c2]))));
+        const donors = result.filter(r => !isNA(r[col]));
+        if (!donors.length) return;
+        const K = Math.min(5, donors.length);
+        naIdx.forEach(i => {
+          const target = result[i];
+          const dists = donors.map(d => {
+            let sum=0, cnt=0;
+            numCols.forEach(nc=>{
+              if(!isNA(target[nc])&&!isNA(d[nc])){
+                sum += (Number(target[nc])-Number(d[nc]))**2; cnt++;
+              }
+            });
+            return { val: Number(d[col]), dist: cnt>0?Math.sqrt(sum/cnt):Infinity };
+          }).sort((a,b)=>a.dist-b.dist).slice(0,K);
+          const totalW = dists.reduce((s,d)=>s+(d.dist===0?1e9:1/d.dist),0);
+          result[i][col] = dists.reduce((s,d)=>s+(d.dist===0?d.val/1:d.val*(1/d.dist)),0)/
+                           (dists.some(d=>d.dist===0) ? dists.filter(d=>d.dist===0).length : totalW);
+          result[i][col] = +result[i][col].toFixed(4);
+        });
+        log.push({ col, method:`KNN 대체 (k=${K})`, value:`${K}이웃 가중평균`, count: naIdx.length });
+        return;
+      }
+      if (s.method === 'hotdeck') {
+        // Hot Deck: 관측된 값 중 무작위 기증자 선택
+        const donors = result.filter(r => !isNA(r[col])).map(r => r[col]);
+        if (!donors.length) return;
+        naIdx.forEach(i => { result[i][col] = donors[Math.floor(Math.random() * donors.length)]; });
+        log.push({ col, method: 'Hot Deck (무작위 기증자)', value: '무작위 선택', count: naIdx.length });
+        return;
+      }
+      if (s.method === 'mice_pmm') {
+        // 회귀 대체 (PMM 근사): 가장 상관 높은 수치형 예측변수로 단순선형회귀 후 PMM
+        const numPreds = cols.filter(c2 => c2 !== col &&
+          result.some(r => !isNA(r[c2]) && !isNaN(Number(r[c2]))));
+        if (!numPreds.length) {
+          const m = calcMean(result.map(r => r[col]));
+          if (m !== null) naIdx.forEach(i => { result[i][col] = m; });
+          log.push({ col, method: '회귀대체(예측변수없음→평균)', value: '평균', count: naIdx.length });
+          return;
+        }
+        // 3회 반복으로 수렴 (MICE의 반복 대체를 단순화한 구조)
+        for (let iter = 0; iter < 3; iter++) {
+          // STEP 1: 최적 예측변수 선택 — 완전 관측 케이스에서 피어슨 상관계수(|r|)가 가장 높은 변수 선택
+          let bestPred = numPreds[0], bestAbsR = 0;
+          numPreds.forEach(pc => {
+            const pairs = result.filter(r =>
+              !isNA(r[col]) && !isNA(r[pc]) &&
+              !isNaN(Number(r[col])) && !isNaN(Number(r[pc])));
+            if (pairs.length < 3) return;
+            const xArr = pairs.map(r => Number(r[pc]));
+            const yArr = pairs.map(r => Number(r[col]));
+            const xm = xArr.reduce((a,b)=>a+b,0)/xArr.length;
+            const ym = yArr.reduce((a,b)=>a+b,0)/yArr.length;
+            const cov  = xArr.reduce((s,x,i2)=>s+(x-xm)*(yArr[i2]-ym),0);
+            const varXY = Math.sqrt(
+              xArr.reduce((s,x)=>s+(x-xm)**2,0) *
+              yArr.reduce((s,y)=>s+(y-ym)**2,0));
+            const absR = varXY > 0 ? Math.abs(cov/varXY) : 0;
+            if (absR > bestAbsR) { bestAbsR = absR; bestPred = pc; }
+          });
+          // STEP 2: 단순 OLS slope/intercept 계산 — 완전 관측 케이스만 사용
+          const complete = result.filter(r =>
+            !isNA(r[col]) && !isNA(r[bestPred]) &&
+            !isNaN(Number(r[col])) && !isNaN(Number(r[bestPred])));
+          if (complete.length < 2) break;
+          const xs = complete.map(r => Number(r[bestPred]));
+          const ys = complete.map(r => Number(r[col]));
+          const xm = xs.reduce((a,b)=>a+b,0)/xs.length;
+          const ym = ys.reduce((a,b)=>a+b,0)/ys.length;
+          const slope = xs.reduce((s,x,i2)=>s+(x-xm)*(ys[i2]-ym),0) /
+                        Math.max(1e-10, xs.reduce((s,x)=>s+(x-xm)**2,0));
+          const intercept = ym - slope * xm;
+          // 완전 관측 케이스의 예측값 (PMM 기증자 풀) — yhat과 실측값 y 쌍으로 구성
+          const donorPool = complete.map((r,i2) => ({
+            yhat: intercept + slope * xs[i2],
+            y:    ys[i2]
+          }));
+          // STEP 3: PMM(Predictive Mean Matching) 대체
+          // 결측 행의 예측값(yhat)과 가장 가까운 K=5 관측값 중 무작위로 1개 선택 → 분포 이탈 방지
+          naIdx.forEach(i => {
+            if (isNA(result[i][bestPred]) || isNaN(Number(result[i][bestPred]))) {
+              result[i][col] = ym; return;
+            }
+            const yhat = intercept + slope * Number(result[i][bestPred]);
+            const K = Math.min(5, donorPool.length);
+            const nearest = donorPool
+              .slice().sort((a,b) => Math.abs(a.yhat-yhat) - Math.abs(b.yhat-yhat))
+              .slice(0, K);
+            result[i][col] = nearest[Math.floor(Math.random() * nearest.length)].y;
+          });
+        }
+        log.push({ col, method: '회귀 대체 (PMM 근사, 3회 반복)', value: '회귀+PMM', count: naIdx.length });
+        return;
+      }
+      if (s.method === 'interp') {
+        const numVals = vals.map(Number);
+        let i=0;
+        while(i<numVals.length) {
+          if (isNaN(numVals[i])) {
+            let start=i-1, end=i;
+            while(end<numVals.length && isNaN(numVals[end])) end++;
+            const sv = start>=0 ? numVals[start] : numVals[end];
+            const ev = end<numVals.length ? numVals[end] : numVals[start];
+            const steps = end-start;
+            for(let j=start+1;j<end;j++) {
+              result[j][col] = sv + (ev-sv)*(j-start)/steps;
+            }
+            i=end;
+          } else i++;
+        }
+        log.push({ col, method: METHODS.interp, value: '보간', count: naIdx.length });
+        return;
+      }
+
+      if (fillVal !== null) {
+        naIdx.forEach(i => { result[i][col] = fillVal; });
+        const disp = typeof fillVal === 'number' ? fillVal.toFixed(4) : fillVal;
+        log.push({ col, method: METHODS[s.method], value: disp, count: naIdx.length });
+      }
+    });
+
+    const finalRows = result.filter((_, i) => !deleteRows.has(i));
+    if (deleteRows.size > 0)
+      log.push({ col: '(전체)', method: '행 제거 합계', value: '—', count: deleteRows.size });
+
+    return { rows: finalRows, log };
+  }
+
+  function buildColSettings(rows, cols) {
+    const naCols = cols.filter(c => rows.some(r => isNA(r[c])));
+    const wrap = document.getElementById('imp-col-settings');
+    if (!naCols.length) { wrap.innerHTML = '<div class="alert alert-success">✓ 결측값이 없습니다.</div>'; return; }
+
+    impColSettings = {};
+    naCols.forEach(c => { impColSettings[c] = { method: 'none', fixed: '' }; });
+
+    const isNum = numericCols(rows, cols);
+    wrap.innerHTML = `
+      <table style="width:100%;border-collapse:collapse;font-size:0.82rem">
+        <thead>
+          <tr style="background:#f1f5f9">
+            <th style="padding:8px 10px;text-align:left">컬럼</th>
+            <th style="padding:8px 10px;text-align:center">결측 수</th>
+            <th style="padding:8px 10px;text-align:center">결측 %</th>
+            <th style="padding:8px 10px;text-align:center">타입</th>
+            <th style="padding:8px 10px;text-align:left">평균/중앙값</th>
+            <th style="padding:8px 10px;text-align:left">대체 방법</th>
+            <th style="padding:8px 10px;text-align:left">지정값</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${naCols.map(c => {
+            const naCount = rows.filter(r => isNA(r[c])).length;
+            const pct = (naCount/rows.length*100).toFixed(1);
+            const vals = rows.map(r=>r[c]);
+            const isN = isNum.includes(c);
+            const mn = isN ? (calcMean(vals)||0).toFixed(2) : '—';
+            const md = isN ? (calcMedian(vals)||0).toFixed(2) : '—';
+            const color = parseFloat(pct)>20?'#dc2626':parseFloat(pct)>5?'#d97706':'#2563eb';
+            return `<tr style="border-bottom:1px solid #f1f5f9">
+              <td style="padding:8px 10px;font-weight:600">${c}</td>
+              <td style="padding:8px 10px;text-align:center;color:${color};font-weight:700">${naCount}</td>
+              <td style="padding:8px 10px;text-align:center;color:${color}">${pct}%</td>
+              <td style="padding:8px 10px;text-align:center">${isN?'🔢':'🔤'}</td>
+              <td style="padding:8px 10px;color:#64748b;font-size:0.78rem">평균: ${mn}<br>중앙: ${md}</td>
+              <td style="padding:8px 10px">
+                <select style="width:200px;padding:5px 8px;border:1px solid #e2e8f0;border-radius:5px;font-size:0.8rem"
+                        id="imp-method-${c}" onchange="window._impMethodChange('${c}', this.value)">
+                  ${METHOD_OPTS}
+                </select>
+              </td>
+              <td style="padding:8px 10px">
+                <input type="text" id="imp-fixed-${c}"
+                  style="width:100px;padding:5px 8px;border:1px solid #e2e8f0;border-radius:5px;font-size:0.8rem;display:none"
+                  placeholder="값 입력"
+                  oninput="window._impFixedChange('${c}', this.value)">
+              </td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>`;
+  }
+
+  window._impMethodChange = (col, val) => {
+    impColSettings[col] = { ...impColSettings[col], method: val };
+    const fixedEl = document.getElementById(`imp-fixed-${col}`);
+    if (fixedEl) fixedEl.style.display = val === 'fixed' ? '' : 'none';
+  };
+  window._impFixedChange = (col, val) => {
+    impColSettings[col] = { ...impColSettings[col], fixed: val };
+  };
+
+  // ── FILE UPLOAD ──
+  setupDropZone('dz-imp', 'file-imp', file => {
+    parseCSV(file, (rows, cols) => {
+      impData = rows; impCols = cols;
+      window._impDataRef = rows; // recApply에서 타입 판별용
+      document.getElementById('imp-info').style.display = '';
+      document.getElementById('imp-info').textContent = `✓ ${file.name}  |  ${rows.length}행 × ${cols.length}열`;
+
+      const totalNA = rows.reduce((s,r) => s + cols.filter(c=>isNA(r[c])).length, 0);
+      const naCols = cols.filter(c => rows.some(r=>isNA(r[c])));
+      const completeRows = rows.filter(r => cols.every(c => !isNA(r[c]))).length;
+
+      document.getElementById('imp-na-summary').classList.remove('hidden');
+      document.getElementById('imp-overview-metrics').innerHTML =
+        metricCard(rows.length.toLocaleString(), '전체 행') +
+        metricCard(totalNA.toLocaleString(), '전체 결측값', totalNA>0?'warn':'ok') +
+        metricCard(naCols.length, `결측 있는 컬럼`, naCols.length>0?'warn':'ok') +
+        metricCard(`${(completeRows/rows.length*100).toFixed(1)}%`, '완전 행 비율', completeRows===rows.length?'ok':'warn');
+
+      // NA summary table
+      const naSummaryRows = cols.map(c => {
+        const n = rows.filter(r=>isNA(r[c])).length;
+        const pct = (n/rows.length*100).toFixed(1);
+        const vals = rows.map(r=>r[c]);
+        const isN = rows.some(r=>!isNA(r[c])&&!isNaN(Number(r[c])));
+        return { '컬럼': c, '결측 수': n, '결측 %': pct+'%', '타입': isN?'🔢 numeric':'🔤 string',
+          '평균': isN?(calcMean(vals)||0).toFixed(2):'—',
+          '중앙값': isN?(calcMedian(vals)||0).toFixed(2):'—',
+          '최빈값': String(calcMode(vals)??'—') };
+      }).filter(r => parseInt(r['결측 수'])>0);
+
+      if (naSummaryRows.length === 0) {
+        document.getElementById('imp-na-table').innerHTML =
+          '<div class="alert alert-success" style="margin:10px">✓ 결측값이 없는 데이터입니다.</div>';
+      } else {
+        document.getElementById('imp-na-table').innerHTML =
+          renderTable(naSummaryRows, ['컬럼','결측 수','결측 %','타입','평균','중앙값','최빈값'], 50);
+      }
+
+      // 패턴 분석 섹션 표시 (결측값 있을 때만)
+      const hasNA = rows.some(r => cols.some(c => isNA(r[c])));
+      if (hasNA) {
+        document.getElementById('imp-pattern-section').classList.remove('hidden');
+        buildPatternAnalysis(rows, cols);
+      }
+
+      document.getElementById('imp-settings').classList.remove('hidden');
+      buildColSettings(rows, cols);
+    });
+  });
+
+  // ── GLOBAL APPLY ──
+  document.getElementById('btn-apply-global').addEventListener('click', () => {
+    const gm = document.getElementById('imp-global-method').value;
+    if (!gm) return;
+    Object.keys(impColSettings).forEach(col => {
+      impColSettings[col] = { method: gm, fixed: '' };
+      const sel = document.getElementById(`imp-method-${col}`);
+      if (sel) sel.value = gm;
+      const fi = document.getElementById(`imp-fixed-${col}`);
+      if (fi) fi.style.display = 'none';
+    });
+  });
+
+  // ── EXECUTE ──
+  document.getElementById('btn-impute').addEventListener('click', () => {
+    if (!impData) return;
+    const { rows, log } = applyImpute(impData, impCols, impColSettings);
+
+    document.getElementById('imp-result').classList.remove('hidden');
+    const remainNA = rows.reduce((s,r) => s + impCols.filter(c=>isNA(r[c])).length, 0);
+    const removed = impData.length - rows.length;
+
+    document.getElementById('imp-result-metrics').innerHTML =
+      metricCard(impData.length.toLocaleString(), '원본 행 수') +
+      metricCard(rows.length.toLocaleString(), `처리 후 행 수${removed>0?' (-'+removed+')':''}`, removed>0?'warn':'ok') +
+      metricCard(remainNA.toLocaleString(), `잔여 결측값`, remainNA>0?'warn':'ok') +
+      metricCard(log.length, '처리된 컬럼 수', log.length>0?'ok':'');
+
+    const alerts = remainNA > 0
+      ? `<div class="alert alert-warn">⚠️ 잔여 결측값 ${remainNA}개 — '처리 안 함'으로 설정된 컬럼 확인</div>`
+      : `<div class="alert alert-success">✓ 모든 결측값 처리 완료</div>`;
+    document.getElementById('imp-result-alerts').innerHTML = alerts;
+
+    document.getElementById('imp-result-table').innerHTML = renderTable(rows, impCols, 10);
+
+    // process summary table
+    const sumRows = log.map(l => ({'컬럼': l.col, '처리 방법': l.method, '대체값': String(l.value), '처리 건수': l.count}));
+    document.getElementById('imp-process-summary').innerHTML =
+      sumRows.length ? renderTable(sumRows, ['컬럼','처리 방법','대체값','처리 건수'], 50)
+      : '<div class="alert alert-info" style="margin:10px">처리된 결측값 없음</div>';
+
+    // Python code
+    const pyLines = [`import pandas as pd\nimport numpy as np\n\ndf = pd.read_csv("your_data.csv")\n\n# Missing value summary\nprint(df.isnull().sum())\n`];
+    const deleteColsList = [];
+
+    log.forEach(l => {
+      const c = l.col;
+      const s = impColSettings[c];
+      if (!s) return;
+      switch(s.method) {
+        case 'mean':
+          pyLines.push(`df['${c}'] = df['${c}'].fillna(df['${c}'].mean())  # Mean imputation: ${c}`);
+          break;
+        case 'median':
+          pyLines.push(`df['${c}'] = df['${c}'].fillna(df['${c}'].median())  # Median imputation: ${c}`);
+          break;
+        case 'mode':
+          pyLines.push(`df['${c}'] = df['${c}'].fillna(df['${c}'].mode()[0])  # Mode imputation: ${c}`);
+          break;
+        case 'zero':
+          pyLines.push(`df['${c}'] = df['${c}'].fillna(0)  # Zero fill: ${c}`);
+          break;
+        case 'fixed':
+          const fv = isNaN(Number(s.fixed)) ? `"${s.fixed}"` : s.fixed;
+          pyLines.push(`df['${c}'] = df['${c}'].fillna(${fv})  # Fixed value fill: ${c}`);
+          break;
+        case 'ffill':
+          pyLines.push(`df['${c}'] = df['${c}'].ffill()  # Forward fill: ${c}`);
+          break;
+        case 'bfill':
+          pyLines.push(`df['${c}'] = df['${c}'].bfill()  # Backward fill: ${c}`);
+          break;
+        case 'interp':
+          pyLines.push(`df['${c}'] = df['${c}'].interpolate(method='linear')  # Interpolation: ${c}`);
+          break;
+        case 'knn':
+          pyLines.push(`# KNN imputation: ${c}\n# from sklearn.impute import KNNImputer\n# imputer = KNNImputer(n_neighbors=5)\n# df[numeric_cols] = imputer.fit_transform(df[numeric_cols])`);
+          break;
+        case 'mice_pmm':
+          pyLines.push(`# MICE/PMM imputation: ${c}\n# from sklearn.experimental import enable_iterative_imputer\n# from sklearn.impute import IterativeImputer\n# imputer = IterativeImputer(max_iter=10, random_state=42, sample_posterior=True)\n# df[numeric_cols] = imputer.fit_transform(df[numeric_cols])`);
+          break;
+        case 'hotdeck':
+          pyLines.push(`# Hot Deck imputation: ${c}\n# df['${c}'] = df['${c}'].fillna(df['${c}'].dropna().sample(df['${c}'].isnull().sum(), replace=True).values)`);
+          break;
+        case 'delete':
+          deleteColsList.push(c);
+          break;
+      }
+    });
+
+    if (deleteColsList.length > 0) {
+      pyLines.push(`\n# Drop rows with NaN in specified columns: ${deleteColsList.map(c=>`'${c}'`).join(', ')}\ndf = df.dropna(subset=[${deleteColsList.map(c=>`'${c}'`).join(', ')}])`);
+    }
+    pyLines.push(`\n# Verify\nprint("Remaining NaN:")\nprint(df.isnull().sum())\n\n# Save\ndf.to_csv("imputed_data.csv", index=False)`);
+    document.getElementById('imp-rcode').textContent = pyLines.join('\n');
+
+    document.getElementById('btn-dl-imp').onclick = () => downloadCSV(rows, impCols, 'imputed_data.csv');
+  });
+}
+</script>
+
+<script>
+// ════════════════════════════════════
+//  STATE
+// ════════════════════════════════════
+const S = {
+  lv1: null, lv2: null,         // lv1: 1수준(개인) 원본 데이터 / lv2: 2수준(집단) 원본 데이터
+  rs: null,                     // rs: Reshape 탭에서 리쉐이프 대상으로 로드된 데이터
+  cm1: null, cm2: null,         // cm1/cm2: Merge+Reshape(Combined) 탭의 1수준/2수준 데이터
+  mergeResult: null,            // mergeResult: doMerge() 처리 후 생성된 병합 결과
+  rsResult: null,               // rsResult: pivotLonger/pivotWider 처리 후 생성된 리쉐이프 결과
+  cmMerged: null, cmFinal: null, // cmMerged: Combined Merge 중간 결과 / cmFinal: Reshape까지 완료된 최종 결과
+};
+
+// ════════════════════════════════════
+//  NAVIGATION
+// ════════════════════════════════════
+document.querySelectorAll('.nav-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('page-' + btn.dataset.page).classList.add('active');
+  });
+});
+
+// ════════════════════════════════════
+//  TABS
+// ════════════════════════════════════
+document.addEventListener('click', e => {
+  if (!e.target.classList.contains('tab-btn')) return;
+  const bar = e.target.closest('.tab-bar');
+  const tabs = bar.closest('.tabs');
+  bar.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  tabs.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  e.target.classList.add('active');
+  document.getElementById(e.target.dataset.tab).classList.add('active');
+});
+
+// ════════════════════════════════════
+//  CSV PARSER
+// ════════════════════════════════════
+function parseCSV(file, cb) {
+  Papa.parse(file, {
+    header: true, dynamicTyping: true, skipEmptyLines: true,
+    complete: r => cb(r.data, r.meta.fields),
+    error: e => alert('CSV 파싱 오류: ' + e.message)
+  });
+}
+
+// ════════════════════════════════════
+//  TABLE RENDERER
+// ════════════════════════════════════
+function renderTable(rows, cols, maxRows = 10) {
+  if (!rows || rows.length === 0) return '<p style="padding:12px;color:#999">데이터 없음</p>';
+  const display = rows.slice(0, maxRows);
+  let h = '<table><thead><tr>' + cols.map(c => `<th>${c}</th>`).join('') + '</tr></thead><tbody>';
+  display.forEach(row => {
+    h += '<tr>' + cols.map(c => {
+      const v = row[c];
+      const isNA = v === null || v === undefined || v === '';
+      return `<td class="${isNA ? 'na-cell' : ''}">${isNA ? 'NA' : v}</td>`;
+    }).join('') + '</tr>';
+  });
+  h += '</tbody></table>';
+  if (rows.length > maxRows) h += `<p style="padding:8px 10px;font-size:0.75rem;color:#999">... 외 ${rows.length - maxRows}행</p>`;
+  return h;
+}
+
+function colSummary(rows, cols) {
+  const tbl = [['컬럼', '타입', '결측', '결측%', '고유값', '예시']];
+  cols.forEach(c => {
+    const vals = rows.map(r => r[c]);
+    const nas = vals.filter(v => v === null || v === undefined || v === '').length;
+    const pct = (nas / vals.length * 100).toFixed(1);
+    const uniq = new Set(vals.filter(v => v !== null && v !== undefined && v !== '')).size;
+    const sample = vals.find(v => v !== null && v !== undefined && v !== '');
+    const t = typeof sample === 'number' ? '🔢 numeric' : '🔤 string';
+    tbl.push([c, t, nas, pct + '%', uniq, String(sample ?? '—').slice(0, 30)]);
+  });
+  const [head, ...body] = tbl;
+  let h = '<table><thead><tr>' + head.map(x => `<th>${x}</th>`).join('') + '</tr></thead><tbody>';
+  body.forEach(row => {
+    const nasVal = parseFloat(row[3]);
+    const color = nasVal > 10 ? '#dc2626' : nasVal > 0 ? '#d97706' : '#16a34a';
+    h += '<tr>' + row.map((v, i) => {
+      if (i === 3) return `<td style="color:${color};font-weight:600">${v}</td>`;
+      return `<td>${v}</td>`;
+    }).join('') + '</tr>';
+  });
+  return h + '</tbody></table>';
+}
+
+// ════════════════════════════════════
+//  METRICS RENDERER
+// ════════════════════════════════════
+function metricCard(val, lbl, type = '') {
+  return `<div class="metric-card ${type}"><div class="metric-val">${val}</div><div class="metric-lbl">${lbl}</div></div>`;
+}
+
+// ════════════════════════════════════
+//  DROP ZONE SETUP
+// ════════════════════════════════════
+function setupDropZone(dzId, inputId, onLoad) {
+  const dz = document.getElementById(dzId);
+  const inp = document.getElementById(inputId);
+  inp.addEventListener('change', () => { if (inp.files[0]) onLoad(inp.files[0]); });
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault(); dz.classList.remove('dragover');
+    if (e.dataTransfer.files[0]) onLoad(e.dataTransfer.files[0]);
+  });
+}
+
+// ════════════════════════════════════
+//  SELECT HELPERS
+// ════════════════════════════════════
+function fillSelect(id, cols, defaultMatch = '') {
+  const el = document.getElementById(id);
+  el.innerHTML = cols.map(c => `<option value="${c}" ${c === defaultMatch ? 'selected' : ''}>${c}</option>`).join('');
+}
+
+function fillMultiSelect(id, cols, defaultChecked = []) {
+  const el = document.getElementById(id);
+  el.innerHTML = cols.map(c =>
+    `<label><input type="checkbox" value="${c}" ${defaultChecked.includes(c) ? 'checked' : ''}> ${c}</label>`
+  ).join('');
+}
+
+function getChecked(id) {
+  return [...document.querySelectorAll(`#${id} input:checked`)].map(i => i.value);
+}
+
+// ════════════════════════════════════
+//  CSV DOWNLOAD
+// ════════════════════════════════════
+function downloadCSV(rows, cols, filename) {
+  const csv = Papa.unparse({ fields: cols, data: rows });
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+}
+
+function copyCode(id) {
+  navigator.clipboard.writeText(document.getElementById(id).textContent);
+}
+
+// ════════════════════════════════════
+//  KEY MAPPER
+// ════════════════════════════════════
+// KeyMapper UI 모듈: 두 데이터셋의 컬럼을 시각적으로 선택해 공통키(join key) 쌍을 만드는 UI.
+//   KM 전역 객체에 mapper id별로 인스턴스 상태(cols1, cols2, pairs, pending 등)를 저장.
+//   buildKeyMapper: 초기 상태 설정 및 공통 컬럼 자동 감지 후 renderKM으로 UI 렌더링.
+//   kmClick: 컬럼 칩 클릭 — L 클릭 시 pending(미완성 쌍의 왼쪽)으로 등록, R 클릭 시 pending과 쌍을 완성.
+//   kmDel: 인덱스로 키 쌍 삭제 / kmPairs: 현재 등록된 키 쌍 목록 반환
+const KM = {}; // state per mapper id
+
+function kmSample(col, data) {
+  return data.map(r=>r[col]).filter(v=>v!==null&&v!==undefined&&v!=='').slice(0,3).join(', ') || '—';
+}
+function kmIsNum(col, data) {
+  return data.some(r => r[col]!==null && r[col]!==undefined && !isNaN(Number(r[col])));
+}
+
+function buildKeyMapper(id, cols1, label1, cols2, label2, data1, data2, onChange) {
+  const auto = cols1.filter(c => cols2.includes(c));
+  KM[id] = { pending: null, pairs: auto.length ? [{k1:auto[0], k2:auto[0]}] : [], cols1, label1, cols2, label2, data1, data2, onChange };
+  renderKM(id);
+  if (onChange) onChange();
+}
+
+function renderKM(id) {
+  const s = KM[id];
+  const { pending, pairs, cols1, label1, cols2, label2, data1, data2 } = s;
+  const usedL = new Set(pairs.map(p=>p.k1));
+  const usedR = new Set(pairs.map(p=>p.k2));
+  const autoCommon = cols1.filter(c => cols2.includes(c));
+
+  function chip(col, data, side) {
+    const paired = side==='L' ? usedL.has(col) : usedR.has(col);
+    const pend   = side==='L' && pending===col;
+    const cls    = paired?'paired':pend?'selected':'';
+    const num    = kmIsNum(col, data);
+    const samp   = kmSample(col, data);
+    const click  = !paired ? `onclick="kmClick('${id}','${col}','${side}')"` : '';
+    return `<div class="key-chip ${cls}" ${click} title="${samp}">
+      <div><div class="key-chip-name">${col}</div>
+           <div class="key-chip-sample">${samp.length>22?samp.slice(0,22)+'…':samp}</div></div>
+      <span class="key-chip-badge ${num?'badge-num':'badge-str'}">${num?'num':'str'}</span>
+    </div>`;
+  }
+
+  const pairsHTML = pairs.length
+    ? pairs.map((p,i)=>`<div class="key-pair-row">
+        <span class="key-pair-nm" title="${p.k1}">${p.k1}</span>
+        <span class="arrow">↔</span>
+        <span class="key-pair-nm" title="${p.k2}">${p.k2}</span>
+        <button class="key-pair-del" onclick="kmDel('${id}',${i})">✕</button>
+      </div>`).join('')
+    : `<div class="key-hint">왼쪽 → 오른쪽<br>순서로 클릭</div>`;
+
+  const pendHTML = pending
+    ? `<div class="key-pending-hint">📌 <b>${pending}</b> 선택<br>→ 오른쪽 클릭</div>`
+    : '';
+
+  const autoHTML = autoCommon.length && !pairs.length
+    ? `<span class="km-auto-badge">공통 컬럼: ${autoCommon.join(', ')}</span>` : '';
+
+  document.getElementById(id).innerHTML = `
+    <div class="key-mapper">
+      <div class="key-mapper-header">
+        <span>📋 ${label1}</span><span>🔗 연결된 키</span><span>🏫 ${label2}</span>
+      </div>
+      <div class="key-mapper-body">
+        <div class="key-col key-col-left">${cols1.map(c=>chip(c,data1,'L')).join('')}</div>
+        <div class="key-pairs-col">${pairsHTML}${pendHTML}</div>
+        <div class="key-col key-col-right">${cols2.map(c=>chip(c,data2,'R')).join('')}</div>
+      </div>
+      <div class="key-mapper-footer">
+        <span style="font-size:0.75rem;color:var(--muted)">💡 왼쪽 클릭 → 오른쪽 클릭으로 키 연결 (복합키: 여러 쌍 추가 가능)</span>
+        ${autoHTML}
+        ${pairs.length?`<button onclick="kmClear('${id}')" style="margin-left:auto;background:#fee2e2;color:#dc2626;border:none;border-radius:5px;padding:3px 10px;font-size:0.73rem;cursor:pointer">모두 제거</button>`:''}
+      </div>
+    </div>`;
+}
+
+function kmClick(id, col, side) {
+  const s = KM[id];
+  if (side==='L') {
+    s.pending = s.pending===col ? null : col;
+    renderKM(id);
+  } else if (s.pending) {
+    s.pairs.push({k1:s.pending, k2:col});
+    s.pending = null;
+    renderKM(id);
+    if (s.onChange) s.onChange();
+  }
+}
+function kmDel(id, i) {
+  KM[id].pairs.splice(i,1);
+  renderKM(id);
+  if (KM[id].onChange) KM[id].onChange();
+}
+function kmClear(id) {
+  KM[id].pairs = []; KM[id].pending = null;
+  renderKM(id);
+  if (KM[id].onChange) KM[id].onChange();
+}
+function kmPairs(id) { return KM[id]?.pairs || []; }
+
+
+// ════════════════════════════════════
+//  MERGE LOGIC (multi-key)
+// ════════════════════════════════════
+// makeKey: 여러 키 컬럼값을 '|||' 구분자로 연결해 복합키(composite key) 문자열 생성.
+//   예: keys=['id','year'], row={id:1,year:2023} → "1|||2023"
+//   '|||'는 일반 데이터 값에 포함될 가능성이 낮아 키 충돌 방지에 적합.
+function makeKey(row, keys) { return keys.map(k=>String(row[k]??'')).join('|||'); }
+
+// doMerge: 복합키 문자열을 Map(lv2Map)으로 인덱싱해 빠른 조인을 수행하는 merge 엔진.
+//   how: 'left'(좌측 전체 보존), 'inner'(일치 행만), 'full'(양측 전체), 'anti'(불일치 행만)
+function doMerge(lv1, lv2, pairs, how) {
+  const keys1 = pairs.map(p=>p.k1);
+  const keys2 = pairs.map(p=>p.k2);
+  const extraLv2Cols = Object.keys(lv2[0]||{}).filter(c=>!keys2.includes(c));
+  const allCols = [...Object.keys(lv1[0]||{}), ...extraLv2Cols];
+
+  const lv2Map = {};
+  lv2.forEach(row => { lv2Map[makeKey(row,keys2)] = row; });
+
+  let result = [];
+  if (how==='anti') {
+    lv1.forEach(row => { if (!lv2Map[makeKey(row,keys1)]) result.push({...row}); });
+    return { rows:result, cols:Object.keys(lv1[0]||{}) };
+  }
+  if (how==='left'||how==='inner') {
+    lv1.forEach(row => {
+      const match = lv2Map[makeKey(row,keys1)];
+      if (how==='inner'&&!match) return;
+      const merged = {...row};
+      extraLv2Cols.forEach(c=>{ merged[c]=match?match[c]:null; });
+      result.push(merged);
+    });
+  }
+  if (how==='full') {
+    const used = new Set();
+    lv1.forEach(row => {
+      const k = makeKey(row,keys1);
+      const match = lv2Map[k];
+      const merged = {...row};
+      extraLv2Cols.forEach(c=>{ merged[c]=match?match[c]:null; });
+      result.push(merged);
+      if (match) used.add(k);
+    });
+    lv2.forEach(row => {
+      const k = makeKey(row,keys2);
+      if (!used.has(k)) {
+        const empty = {};
+        Object.keys(lv1[0]||{}).forEach(c=>{ empty[c]=null; });
+        Object.assign(empty, row);
+        result.push(empty);
+      }
+    });
+  }
+  return { rows:result, cols:allCols };
+}
+
+// ════════════════════════════════════
+//  RESHAPE LOGIC
+// ════════════════════════════════════
+// pivotLonger: wide → long 변환 (R의 tidyr::pivot_longer / gather 상당).
+//   valueCols(값 컬럼들)를 rows로 펼치고, prefix를 이름에서 제거해 namesTo 컬럼에 저장.
+//   예: {id:1, score_A:10, score_B:20} → [{id:1,wave:'A',score:10}, {id:1,wave:'B',score:20}]
+function pivotLonger(rows, cols, idCols, valueCols, namesTo, valuesTo, prefix) {
+  const result = [];
+  rows.forEach(row => {
+    valueCols.forEach(vc => {
+      const newRow = {};
+      idCols.forEach(ic => { newRow[ic] = row[ic]; });
+      newRow[namesTo] = prefix ? vc.replace(new RegExp('^' + prefix), '') : vc;
+      newRow[valuesTo] = row[vc];
+      result.push(newRow);
+    });
+  });
+  const newCols = [...idCols, namesTo, valuesTo];
+  return { rows: result, cols: newCols };
+}
+
+// pivotWider: long → wide 변환 (R의 tidyr::pivot_wider / spread 상당).
+//   namesFrom(범주 컬럼)의 고유값 × idCol로 교차표(cross-tabulation) 형태의 wide 데이터 생성.
+//   예: [{id:1,wave:'A',score:10}, {id:1,wave:'B',score:20}] → {id:1, A:10, B:20}
+function pivotWider(rows, cols, idCol, namesFrom, valuesFrom, prefix) {
+  const widths = [...new Set(rows.map(r => r[namesFrom]))];
+  const map = {};
+  rows.forEach(r => {
+    const k = String(r[idCol]);
+    if (!map[k]) { map[k] = { [idCol]: r[idCol] }; }
+    const col = prefix ? prefix + r[namesFrom] : String(r[namesFrom]);
+    map[k][col] = r[valuesFrom];
+  });
+  const newCols = [idCol, ...widths.map(w => prefix ? prefix + w : String(w))];
+  return { rows: Object.values(map), cols: newCols };
+}
+
+// ════════════════════════════════════
+//  VALIDATION
+// ════════════════════════════════════
+function countNA(rows, cols) {
+  let n = 0;
+  rows.forEach(r => cols.forEach(c => { if (r[c] === null || r[c] === undefined || r[c] === '') n++; }));
+  return n;
+}
+function countDups(rows) {
+  const seen = new Set();
+  let n = 0;
+  rows.forEach(r => {
+    const k = JSON.stringify(r);
+    if (seen.has(k)) n++;
+    seen.add(k);
+  });
+  return n;
+}
+
+// ════════════════════════════════════
+//  MERGE PAGE WIRING
+// ════════════════════════════════════
+let lv1Cols = [], lv2Cols_g = [];
+
+// ── 자동 수정 함수들 ──
+function trimKeys(data, col) {
+  return data.map(r=>({...r,[col]:typeof r[col]==='string'?r[col].trim().replace(/\s+/g,' '):r[col]}));
+}
+function toStringKeys(data, col) {
+  return data.map(r=>({...r,[col]:r[col]===null||r[col]===undefined?r[col]:String(r[col])}));
+}
+function dedupLv2(data, keys) {
+  const seen = new Set(); const result = [];
+  data.forEach(r => { const k=makeKey(r,keys); if(!seen.has(k)){seen.add(k);result.push(r);} });
+  return result;
+}
+
+function updatePrecheck() {
+  if (!S.lv1 || !S.lv2) return;
+  const pairs = kmPairs('key-mapper-merge');
+  if (!pairs.length) { document.getElementById('merge-precheck').classList.add('hidden'); return; }
+
+  const keys1 = pairs.map(p=>p.k1), keys2 = pairs.map(p=>p.k2);
+
+  // ── 진단 ──
+  const issues = [];
+
+  // 문제1: 키 타입 불일치
+  pairs.forEach(({k1,k2}) => {
+    const t1 = typeof S.lv1.find(r=>r[k1]!==null&&r[k1]!==undefined)?.[k1];
+    const t2 = typeof S.lv2.find(r=>r[k2]!==null&&r[k2]!==undefined)?.[k2];
+    if (t1 !== t2) issues.push({
+      code:'type', sev:'danger',
+      msg: `<b>키 타입 불일치</b>: 1수준 <code>${k1}</code> (${t1}) ≠ 2수준 <code>${k2}</code> (${t2}) — Merge 후 전부 NA 발생`,
+      fix: `자동 수정: 양쪽 모두 문자열(string)로 변환`,
+      action: `fixType('${k1}','${k2}')`
+    });
+  });
+
+  // 문제2: 키 중복 (행 폭발 위험)
+  const dup2 = (() => {
+    const seen={}; let cnt=0;
+    S.lv2.forEach(r=>{ const k=makeKey(r,keys2); seen[k]=(seen[k]||0)+1; });
+    Object.values(seen).forEach(v=>{ if(v>1) cnt++; });
+    return cnt;
+  })();
+  if (dup2>0) issues.push({
+    code:'dup', sev:'danger',
+    msg: `<b>키 중복</b>: 2수준에 중복 키 ${dup2}개 — Merge 후 행 수가 폭발적으로 증가합니다`,
+    fix: `자동 수정: 중복 제거 (첫 번째 행 유지)`,
+    action: `fixDup()`
+  });
+
+  // 문제3: 공백/대소문자 차이로 인한 미매칭
+  const lv1KeysRaw = new Set(S.lv1.map(r=>makeKey(r,keys1)));
+  const lv2KeysRaw = new Set(S.lv2.map(r=>makeKey(r,keys2)));
+  const only1Raw = [...lv1KeysRaw].filter(k=>!lv2KeysRaw.has(k));
+  const only1Trim = (() => {
+    if (!only1Raw.length) return [];
+    const lv2Trim = new Set(S.lv2.map(r=>keys2.map(k=>String(r[k]??'').trim().toLowerCase()).join('|||')));
+    return only1Raw.filter(k => lv2Trim.has(k.trim().toLowerCase()));
+  })();
+  if (only1Trim.length>0) issues.push({
+    code:'trim', sev:'warn',
+    msg: `<b>공백/대소문자 불일치</b>: ${only1Trim.length}개 키가 공백 제거 시 매칭됨`,
+    fix: `자동 수정: 양쪽 키 공백 제거 및 대소문자 통일`,
+    action: `fixTrim('${keys1.join(',')}','${keys2.join(',')}')`
+  });
+
+  // 문제4: 컬럼명 충돌 (.x/.y)
+  const lv2ExtraCols = Object.keys(S.lv2[0]||{}).filter(c=>!keys2.includes(c));
+  const lv1Cols_k = Object.keys(S.lv1[0]||{});
+  const conflictCols = lv1Cols_k.filter(c=>lv2ExtraCols.includes(c));
+  if (conflictCols.length>0) issues.push({
+    code:'col', sev:'warn',
+    msg: `<b>컬럼명 충돌</b>: Merge 후 <code>.x</code>/<code>.y</code> 접미사 자동 생성 예정 — ${conflictCols.join(', ')}`,
+    fix: null, action: null
+  });
+
+  // 문제5: 미매칭 키
+  const only2Raw = [...lv2KeysRaw].filter(k=>!lv1KeysRaw.has(k));
+  const matchRate = only1Raw.length ? (1 - only1Raw.length/lv1KeysRaw.size) : 1;
+
+  document.getElementById('merge-precheck').classList.remove('hidden');
+  document.getElementById('precheck-metrics').innerHTML =
+    metricCard(S.lv1.length.toLocaleString(), '1수준 행 수') +
+    metricCard(S.lv2.length.toLocaleString(), '2수준 행 수') +
+    metricCard(pairs.length, '연결된 키 쌍') +
+    metricCard(`${(matchRate*100).toFixed(1)}%`, `키 매칭률`, matchRate<1?'warn':'ok');
+
+  let html = '';
+  issues.forEach(iss => {
+    const fixBtn = iss.action
+      ? `<button onclick="${iss.action}" style="margin-left:8px;background:${iss.sev==='danger'?'#dc2626':'#d97706'};color:#fff;border:none;border-radius:5px;padding:3px 10px;font-size:0.75rem;cursor:pointer">🔧 자동 수정</button>`
+      : '';
+    html += `<div class="alert alert-${iss.sev==='danger'?'danger':'warn'}">
+      ${iss.sev==='danger'?'✗':'⚠️'} ${iss.msg}
+      ${iss.fix?`<br><span style="font-size:0.78rem;opacity:.85">${iss.fix}</span>`:''}
+      ${fixBtn}
+    </div>`;
+  });
+  if (only1Raw.length>0 && !only1Trim.length) html += `<div class="alert alert-warn">⚠️ 1수준에만 있는 키 ${only1Raw.length}건: ${only1Raw.slice(0,8).join(', ')}${only1Raw.length>8?` 외 ${only1Raw.length-8}건`:''}</div>`;
+  if (only2Raw.length>0) html += `<div class="alert alert-info">ℹ️ 2수준에만 있는 키 ${only2Raw.length}건: ${only2Raw.slice(0,8).join(', ')}${only2Raw.length>8?` 외 ${only2Raw.length-8}건`:''}</div>`;
+  if (!issues.length && !only1Raw.length) html = '<div class="alert alert-success">✓ 사전 점검 이상 없음 — Merge 실행 가능</div>';
+  document.getElementById('precheck-alerts').innerHTML = html;
+}
+
+// ── 자동 수정 핸들러 ──
+window.fixType = (k1, k2) => {
+  S.lv1 = toStringKeys(S.lv1, k1);
+  S.lv2 = toStringKeys(S.lv2, k2);
+  showToast('✓ 타입 통일 완료 (string 변환)');
+  updatePrecheck();
+};
+window.fixDup = () => {
+  const pairs = kmPairs('key-mapper-merge');
+  S.lv2 = dedupLv2(S.lv2, pairs.map(p=>p.k2));
+  showToast(`✓ 중복 제거 완료 — 2수준: ${S.lv2.length}행`);
+  updatePrecheck();
+};
+window.fixTrim = (k1s, k2s) => {
+  k1s.split(',').forEach(k => { S.lv1 = trimKeys(S.lv1, k); });
+  k2s.split(',').forEach(k => { S.lv2 = trimKeys(S.lv2, k); });
+  showToast('✓ 공백/대소문자 정리 완료');
+  updatePrecheck();
+};
+
+function showToast(msg) {
+  let t = document.getElementById('toast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'toast';
+    t.style.cssText = 'position:fixed;bottom:28px;right:28px;background:#1e293b;color:#fff;padding:10px 18px;border-radius:8px;font-size:0.85rem;z-index:9999;box-shadow:0 4px 16px rgba(0,0,0,.25);transition:opacity .3s';
+    document.body.appendChild(t);
+  }
+  t.textContent = msg; t.style.opacity = '1';
+  setTimeout(() => { t.style.opacity = '0'; }, 2500);
+}
+
+function tryShowMergeSettings() {
+  if (!S.lv1 || !S.lv2) return;
+  document.getElementById('merge-preview').classList.remove('hidden');
+  document.getElementById('lv1-preview-wrap').innerHTML = renderTable(S.lv1, lv1Cols, 6);
+  document.getElementById('lv2-preview-wrap').innerHTML = renderTable(S.lv2, lv2Cols_g, 6);
+  document.getElementById('merge-settings').classList.remove('hidden');
+  buildKeyMapper('key-mapper-merge', lv1Cols, '1수준 컬럼', lv2Cols_g, '2수준 컬럼', S.lv1, S.lv2, updatePrecheck);
+}
+
+setupDropZone('dz-lv1', 'file-lv1', file => {
+  parseCSV(file, (rows, cols) => {
+    S.lv1 = rows; lv1Cols = cols;
+    document.getElementById('lv1-info').style.display = '';
+    document.getElementById('lv1-info').textContent = `✓ ${file.name}  |  ${rows.length}행 × ${cols.length}열`;
+    tryShowMergeSettings();
+  });
+});
+setupDropZone('dz-lv2', 'file-lv2', file => {
+  parseCSV(file, (rows, cols) => {
+    S.lv2 = rows; lv2Cols_g = cols;
+    document.getElementById('lv2-info').style.display = '';
+    document.getElementById('lv2-info').textContent = `✓ ${file.name}  |  ${rows.length}행 × ${cols.length}열`;
+    tryShowMergeSettings();
+  });
+});
+
+document.getElementById('btn-merge').addEventListener('click', () => {
+  const pairs = kmPairs('key-mapper-merge');
+  if (!pairs.length) { alert('공통 키를 1개 이상 연결해주세요.'); return; }
+  const how = document.getElementById('sel-jointype').value;
+  const { rows, cols } = doMerge(S.lv1, S.lv2, pairs, how);
+
+  const rowOk = how==='left' ? rows.length===S.lv1.length : true;
+  const naCount = countNA(rows, cols);
+  const dupCount = countDups(rows);
+  const naCols = cols.filter(c=>rows.some(r=>r[c]===null||r[c]===undefined||r[c]==='')).length;
+
+  document.getElementById('merge-result').classList.remove('hidden');
+  document.getElementById('merge-metrics').innerHTML =
+    metricCard(rows.length.toLocaleString(), `결과 행 수 ${rowOk?'✓':'✗'}`, rowOk?'ok':'bad') +
+    metricCard(cols.length, '결과 열 수') +
+    metricCard(naCount, `전체 NA (${naCols}개 컬럼)`, naCount>0?'warn':'ok') +
+    metricCard(dupCount, `중복 행 ${dupCount===0?'✓':'✗'}`, dupCount===0?'ok':'bad');
+
+  let alerts = '';
+  if (!rowOk) alerts += `<div class="alert alert-danger">✗ 행 수 불일치: 원본 ${S.lv1.length} → 결과 ${rows.length}</div>`;
+  if (naCount>0) alerts += `<div class="alert alert-warn">⚠️ NA ${naCount}개 발생 — 키 미매칭 행 확인 필요</div>`;
+  if (dupCount>0) alerts += `<div class="alert alert-danger">✗ 중복 행 ${dupCount}개 — 2수준에 중복 키 존재 여부 확인</div>`;
+  if (!alerts) alerts = '<div class="alert alert-success">✓ 모든 검증 통과</div>';
+  document.getElementById('merge-alerts').innerHTML = alerts;
+
+  document.getElementById('merge-result-table').innerHTML = renderTable(rows, cols, 10);
+  document.getElementById('merge-col-summary').innerHTML = colSummary(rows, cols);
+
+  const jMap = { left:'left_join', inner:'inner_join', full:'full_join', anti:'anti_join' };
+  const jt = jMap[how];
+  const byStr = pairs.length===1 && pairs[0].k1===pairs[0].k2
+    ? `by = "${pairs[0].k1}"`
+    : `by = c(${pairs.map(p=>p.k1===p.k2?`"${p.k1}"`:(`"${p.k1}" = "${p.k2}"`)).join(', ')})`;
+  document.getElementById('merge-rcode').textContent =
+`library(dplyr)
+
+df_lv1 <- read.csv("level1_students.csv")
+df_lv2 <- read.csv("level2_schools.csv")
+
+# 사전 점검
+cat("1수준:", nrow(df_lv1), "행 / 2수준:", nrow(df_lv2), "행\\n")
+
+# Merge (${jt})
+df_merged <- df_lv1 %>%
+  ${jt}(df_lv2, ${byStr})
+
+# 검증
+${how==='left'?'stopifnot(nrow(df_merged) == nrow(df_lv1))':'cat("결과 행:", nrow(df_merged), "\\n")'}
+na_check <- colSums(is.na(df_merged))
+cat("NA 있는 컬럼:\\n"); print(na_check[na_check > 0])
+cat("중복 행:", sum(duplicated(df_merged)), "\\n")
+
+write.csv(df_merged, "merged_result.csv", row.names = FALSE)`;
+
+  document.getElementById('btn-dl-merge').onclick = () =>
+    downloadCSV(rows, cols, 'merged_result.csv');
+});
+
+
+// ════════════════════════════════════
+//  RESHAPE PAGE WIRING
+// ════════════════════════════════════
+let rsCols = [];
+
+// ── Reshape 사전 진단 ──────────────────────────────
+function runReshapeCheck() {
+  if (!S.rs) return;
+  const isW2L = document.getElementById('rs-w2l').checked;
+  document.getElementById('rs-precheck').classList.remove('hidden');
+  const issues = [];
+
+  if (isW2L) {
+    const idCols    = getChecked('ms-id-cols');
+    const valueCols = getChecked('ms-value-cols');
+    const prefix    = document.getElementById('rs-prefix').value;
+
+    // 문제1: ID 컬럼이 값 컬럼에 포함
+    const idPatterns = /^(id|person|student|subject|group|cluster|class|school|code|key|no\.?$)/i;
+    const suspectIdInValue = valueCols.filter(c => idPatterns.test(c));
+    if (suspectIdInValue.length) issues.push({
+      sev:'danger', code:'id_in_value',
+      msg: `<b>ID 컬럼 혼입 위험</b>: <code>${suspectIdInValue.join(', ')}</code> — ID처럼 보이는 컬럼이 변환 대상에 포함됐습니다. 기대 행 수가 맞지 않거나 의미 없는 값이 생성됩니다.`,
+      fix: '자동 수정: 해당 컬럼을 고정 컬럼으로 이동',
+      action: `rsFixIdInValue(${JSON.stringify(suspectIdInValue)})`
+    });
+
+    // 문제2: 값 컬럼 타입 불일치 → character 오염
+    if (valueCols.length > 1) {
+      const types = valueCols.map(c => {
+        const vals = S.rs.map(r=>r[c]).filter(v=>v!==null&&v!==undefined&&v!=='');
+        const nums = vals.filter(v=>!isNaN(Number(v)));
+        return nums.length / (vals.length||1) > 0.8 ? 'numeric' : 'character';
+      });
+      const uniqueTypes = [...new Set(types)];
+      if (uniqueTypes.length > 1) {
+        const mixed = valueCols.map((c,i)=>`${c}(${types[i]})`).join(', ');
+        issues.push({
+          sev:'warn', code:'type_mix',
+          msg: `<b>타입 불일치</b>: ${mixed} — 숫자와 문자가 섞이면 long 후 모든 값이 character로 강제 변환됩니다.`,
+          fix: '.value 패턴으로 분리하거나, 같은 타입 컬럼만 함께 변환하세요.',
+          action: null
+        });
+      }
+    }
+
+    // 문제3: 접두사 미설정 → 컬럼명 그대로 time 값으로 들어감
+    if (valueCols.length > 0 && !prefix) {
+      const commonPfx = (() => {
+        if (valueCols.length < 2) return '';
+        let pfx = valueCols[0];
+        valueCols.forEach(c => { while (pfx && !c.startsWith(pfx)) pfx = pfx.slice(0,-1); });
+        return pfx;
+      })();
+      if (commonPfx.length > 0) issues.push({
+        sev:'warn', code:'no_prefix',
+        msg: `<b>컬럼명 파싱 미설정</b>: 공통 접두사 <code>"${commonPfx}"</code> 감지 — 접두사 제거 없이 변환하면 <code>names_to</code> 컬럼에 전체 컬럼명이 들어갑니다.`,
+        fix: `자동 수정: 접두사 "<code>${commonPfx}</code>" 자동 입력`,
+        action: `rsFixPrefix('${commonPfx}')`
+      });
+    }
+
+    // 문제4: 2수준 식별자(group_id류) 누락
+    const groupPatterns = /^(group|cluster|class|school|level2|l2|grp)/i;
+    const suspectGroupInValue = valueCols.filter(c => groupPatterns.test(c));
+    if (suspectGroupInValue.length) issues.push({
+      sev:'danger', code:'group_lost',
+      msg: `<b>다층 구조 붕괴 위험</b>: <code>${suspectGroupInValue.join(', ')}</code> — 집단 식별자처럼 보이는 컬럼이 변환 대상에 포함됐습니다. reshape 후 수준 구조가 사라집니다.`,
+      fix: '자동 수정: 해당 컬럼을 고정 컬럼으로 이동',
+      action: `rsFixIdInValue(${JSON.stringify(suspectGroupInValue)})`
+    });
+
+    // 예상 행 수
+    const expected = S.rs.length * valueCols.length;
+
+    document.getElementById('rs-check-metrics').innerHTML =
+      metricCard(S.rs.length.toLocaleString(), '원본 행 수') +
+      metricCard(idCols.length, `고정 컬럼 수${idCols.length===0?' ⚠️':''}`, idCols.length===0?'warn':'ok') +
+      metricCard(valueCols.length, '변환 컬럼 수') +
+      metricCard(expected.toLocaleString(), '예상 결과 행 수');
+
+  } else {
+    // Long → Wide
+    const idCol  = document.getElementById('rs-id-col-w').value;
+    const nf     = document.getElementById('rs-names-from').value;
+    const vf     = document.getElementById('rs-values-from').value;
+
+    // 문제2: 중복 id+time → list-column
+    const dupCheck = {};
+    S.rs.forEach(r => {
+      const k = `${r[idCol]}|||${r[nf]}`;
+      dupCheck[k] = (dupCheck[k]||0) + 1;
+    });
+    const dupCount = Object.values(dupCheck).filter(v=>v>1).length;
+    if (dupCount > 0) issues.push({
+      sev:'danger', code:'dup_wide',
+      msg: `<b>list-column 발생 위험</b>: <code>${idCol} + ${nf}</code> 조합 중복 ${dupCount}건 — pivot_wider 후 셀에 리스트가 생성됩니다. (<code>values_fn = mean</code> 으로 자동 집계 또는 중복 제거 필요)`,
+      fix: '자동 수정: 중복 조합 평균값으로 집계',
+      action: `rsFixDupWide('${idCol}','${nf}','${vf}')`
+    });
+
+    // 문제5: 불균형 패널 → 구조적 NA
+    const idVals   = [...new Set(S.rs.map(r=>r[idCol]))];
+    const timeVals = [...new Set(S.rs.map(r=>r[nf]))];
+    const fullN    = idVals.length * timeVals.length;
+    const actualN  = S.rs.length;
+    const naRate   = ((fullN - actualN) / fullN * 100).toFixed(1);
+    if (fullN > actualN) issues.push({
+      sev:'warn', code:'unbalanced',
+      msg: `<b>불균형 패널</b>: 완전 격자 ${fullN}개 중 실제 ${actualN}개 — wide 변환 후 구조적 NA ${fullN-actualN}개 발생 예정 (${naRate}%)`,
+      fix: '자동 수정: 완전 격자(expand.grid) 생성 후 NA 명시',
+      action: `rsFixUnbalanced('${idCol}','${nf}','${vf}')`
+    });
+
+    const uniqueIds = idVals.length;
+    const uniqueTimes = timeVals.length;
+    document.getElementById('rs-check-metrics').innerHTML =
+      metricCard(S.rs.length.toLocaleString(), '원본 행 수') +
+      metricCard(uniqueIds, `고유 ID (${idCol})`) +
+      metricCard(uniqueTimes, `고유 시점 (${nf})`) +
+      metricCard(`${((actualN/fullN)*100).toFixed(1)}%`, `균형도`, fullN===actualN?'ok':'warn');
+  }
+
+  // 알림 렌더
+  let html = '';
+  issues.forEach(iss => {
+    const fixBtn = iss.action
+      ? `<button onclick="${iss.action}" style="margin-left:8px;background:${iss.sev==='danger'?'#dc2626':'#d97706'};color:#fff;border:none;border-radius:5px;padding:3px 10px;font-size:0.75rem;cursor:pointer">🔧 자동 수정</button>`
+      : '';
+    html += `<div class="alert alert-${iss.sev==='danger'?'danger':'warn'}" style="margin-bottom:6px">
+      ${iss.sev==='danger'?'✗':'⚠️'} ${iss.msg}
+      ${iss.fix?`<br><span style="font-size:0.78rem;opacity:.85">${iss.fix}</span>`:''}
+      ${fixBtn}
+    </div>`;
+  });
+  if (!issues.length) html = '<div class="alert alert-success">✓ 사전 진단 이상 없음 — Reshape 실행 가능</div>';
+  document.getElementById('rs-check-alerts').innerHTML = html;
+}
+
+// ── Reshape 자동 수정 ──────────────────────────
+window.rsFixIdInValue = (cols) => {
+  cols.forEach(c => {
+    const idCb = document.querySelector(`#ms-id-cols input[value="${c}"]`);
+    const vaCb = document.querySelector(`#ms-value-cols input[value="${c}"]`);
+    if (idCb) idCb.checked = true;
+    if (vaCb) { vaCb.checked = false; vaCb.disabled = true; }
+  });
+  showToast('✓ ID 컬럼 → 고정 컬럼으로 이동');
+  runReshapeCheck();
+};
+window.rsFixPrefix = (pfx) => {
+  document.getElementById('rs-prefix').value = pfx;
+  showToast(`✓ 접두사 "${pfx}" 자동 입력`);
+  runReshapeCheck();
+};
+window.rsFixDupWide = (idCol, nf, vf) => {
+  // 중복 조합 평균 집계
+  const grouped = {};
+  S.rs.forEach(r => {
+    const k = `${r[idCol]}|||${r[nf]}`;
+    if (!grouped[k]) grouped[k] = { [idCol]: r[idCol], [nf]: r[nf], _vals: [] };
+    const v = Number(r[vf]);
+    if (!isNaN(v)) grouped[k]._vals.push(v);
+  });
+  S.rs = Object.values(grouped).map(g => {
+    const avg = g._vals.length ? g._vals.reduce((a,b)=>a+b,0)/g._vals.length : null;
+    const row = {...g}; delete row._vals;
+    row[vf] = avg !== null ? +avg.toFixed(4) : null;
+    return row;
+  });
+  showToast(`✓ 중복 집계 완료 — ${S.rs.length}행으로 정리`);
+  runReshapeCheck();
+};
+window.rsFixUnbalanced = (idCol, nf, vf) => {
+  const ids   = [...new Set(S.rs.map(r=>r[idCol]))];
+  const times = [...new Set(S.rs.map(r=>r[nf]))];
+  const lookup = {};
+  S.rs.forEach(r => { lookup[`${r[idCol]}|||${r[nf]}`] = r; });
+  const full = [];
+  ids.forEach(id => times.forEach(t => {
+    full.push(lookup[`${id}|||${t}`] || { [idCol]:id, [nf]:t, [vf]:null });
+  }));
+  S.rs = full;
+  document.getElementById('rs-preview-table').innerHTML = renderTable(S.rs, rsCols, 6);
+  showToast(`✓ 완전 격자 생성 — ${S.rs.length}행 (구조적 NA ${full.filter(r=>r[vf]===null).length}개)`);
+  runReshapeCheck();
+};
+
+// ── 체크박스 변경 시 자동 재진단 ─────────────
+document.getElementById('ms-id-cols').addEventListener('change', runReshapeCheck);
+document.getElementById('ms-value-cols').addEventListener('change', runReshapeCheck);
+document.getElementById('rs-prefix').addEventListener('input', runReshapeCheck);
+document.getElementById('rs-id-col-w').addEventListener('change', runReshapeCheck);
+document.getElementById('rs-names-from').addEventListener('change', runReshapeCheck);
+document.getElementById('rs-values-from').addEventListener('change', runReshapeCheck);
+document.querySelectorAll('input[name="rs-dir"]').forEach(r => r.addEventListener('change', runReshapeCheck));
+
+setupDropZone('dz-rs', 'file-rs', file => {
+  parseCSV(file, (rows, cols) => {
+    S.rs = rows; rsCols = cols;
+    document.getElementById('rs-info').style.display = '';
+    document.getElementById('rs-info').textContent = `✓ ${file.name}  |  ${rows.length}행 × ${cols.length}열`;
+    document.getElementById('rs-preview-wrap').classList.remove('hidden');
+    document.getElementById('rs-preview-table').innerHTML = renderTable(rows, cols, 6);
+    document.getElementById('rs-settings').classList.remove('hidden');
+    fillMultiSelect('ms-id-cols', cols, [cols[0]]);
+    fillMultiSelect('ms-value-cols', cols, cols.slice(1));
+    fillSelect('rs-id-col-w', cols);
+    fillSelect('rs-names-from', cols, cols[1] || cols[0]);
+    fillSelect('rs-values-from', cols, cols[2] || cols[0]);
+    setTimeout(runReshapeCheck, 50); // DOM 업데이트 후 진단
+  });
+});
+
+document.querySelectorAll('input[name="rs-dir"]').forEach(r => {
+  r.addEventListener('change', () => {
+    const isW2L = document.getElementById('rs-w2l').checked;
+    document.getElementById('rs-w2l-opts').classList.toggle('hidden', !isW2L);
+    document.getElementById('rs-l2w-opts').classList.toggle('hidden', isW2L);
+  });
+});
+
+// sync id-cols → value-cols
+document.getElementById('ms-id-cols').addEventListener('change', () => {
+  const checked = getChecked('ms-id-cols');
+  document.querySelectorAll('#ms-value-cols input').forEach(cb => {
+    if (checked.includes(cb.value)) { cb.checked = false; cb.disabled = true; }
+    else { cb.disabled = false; }
+  });
+});
+
+document.getElementById('btn-reshape').addEventListener('click', () => {
+  const isW2L = document.getElementById('rs-w2l').checked;
+  let result;
+  if (isW2L) {
+    const idCols = getChecked('ms-id-cols');
+    const valueCols = getChecked('ms-value-cols');
+    const nt = document.getElementById('rs-names-to').value || 'time';
+    const vt = document.getElementById('rs-values-to').value || 'score';
+    const px = document.getElementById('rs-prefix').value;
+    if (!valueCols.length) { alert('변환할 컬럼을 선택하세요.'); return; }
+    result = pivotLonger(S.rs, rsCols, idCols, valueCols, nt, vt, px);
+    S.rsResult = { ...result, dir: 'w2l', idCols, valueCols, nt, vt, px };
+  } else {
+    const idCol = document.getElementById('rs-id-col-w').value;
+    const nf = document.getElementById('rs-names-from').value;
+    const vf = document.getElementById('rs-values-from').value;
+    const px = document.getElementById('rs-names-prefix').value;
+    result = pivotWider(S.rs, rsCols, idCol, nf, vf, px);
+    S.rsResult = { ...result, dir: 'l2w', idCol, nf, vf, px };
+  }
+
+  const { rows, cols } = result;
+  document.getElementById('rs-result').classList.remove('hidden');
+
+  const naCount = countNA(rows, cols);
+  const dupCount = countDups(rows);
+  const hasListCol = cols.some(c => rows.some(r => Array.isArray(r[c])));
+
+  // 예상 행 수 검증
+  let expectedRows = null;
+  if (isW2L) {
+    const { valueCols } = S.rsResult;
+    expectedRows = S.rs.length * valueCols.length;
+  }
+  const rowOk = expectedRows === null || rows.length === expectedRows;
+
+  document.getElementById('rs-metrics').innerHTML =
+    metricCard(`${S.rs.length.toLocaleString()} → ${rows.length.toLocaleString()}`,
+      `행 수 변화${expectedRows!==null && !rowOk ? ' ✗':' ✓'}`, rowOk?'ok':'bad') +
+    metricCard(`${rsCols.length} → ${cols.length}`, '열 수 변화') +
+    metricCard(naCount, `결측값 수`, naCount > 0 ? 'warn' : 'ok') +
+    metricCard(dupCount, `중복 행 ${dupCount === 0 ? '✓' : '✗'}`, dupCount === 0 ? 'ok' : 'bad');
+
+  // 결과 경고 알림
+  let resAlerts = '';
+  if (!rowOk) resAlerts += `<div class="alert alert-danger">✗ 행 수 불일치: 예상 ${expectedRows.toLocaleString()} → 실제 ${rows.length.toLocaleString()} — ID 컬럼이 값 컬럼에 포함됐을 가능성이 있습니다.</div>`;
+  if (hasListCol) resAlerts += `<div class="alert alert-danger">✗ list-column 발생 — id+시점 조합이 고유하지 않습니다. 사전 진단에서 🔧 자동 수정을 실행하세요.</div>`;
+  if (naCount > 0 && !isW2L) resAlerts += `<div class="alert alert-warn">⚠️ 구조적 NA ${naCount}개 — 불균형 패널이거나 일부 시점 데이터 누락. 사전 진단에서 🔧 완전 격자 생성을 실행하세요.</div>`;
+  if (resAlerts) {
+    const existAlerts = document.getElementById('rs-result').querySelector('.rs-result-alerts');
+    if (!existAlerts) {
+      const d = document.createElement('div');
+      d.className = 'rs-result-alerts';
+      d.style.marginTop = '10px';
+      d.innerHTML = resAlerts;
+      document.getElementById('rs-metrics').after(d);
+    } else { existAlerts.innerHTML = resAlerts; }
+  }
+
+  document.getElementById('rs-result-table').innerHTML = renderTable(rows, cols, 10);
+  document.getElementById('rs-col-summary').innerHTML = colSummary(rows, cols);
+
+  let rCode = '';
+  if (isW2L) {
+    const { idCols, valueCols, nt, vt, px } = S.rsResult;
+    const pxLine = px ? `\n    names_prefix   = "${px}",` : '';
+    const idStr  = idCols.map(c=>`"${c}"`).join(', ');
+    const valStr = valueCols.map(c=>`"${c}"`).join(', ');
+    const ntp    = valueCols.length;
+    rCode =
+`library(tidyverse)
+
+df_wide <- read.csv("your_data.csv")
+
+# ── 사전점검 ──────────────────────────────────
+# 1. 컬럼 타입 일관성 확인
+sapply(df_wide %>% select(${valStr}), class)
+
+# 2. 예상 long 행 수 확인
+cat("예상 행 수:", nrow(df_wide) * ${ntp}, "\\n")
+
+# ── Wide → Long 변환 ──────────────────────────
+df_long <- df_wide %>%
+  pivot_longer(
+    cols      = c(${valStr}),
+    names_to  = "${nt}",${pxLine}
+    values_to = "${vt}"
+  )
+
+# ── 검증 ──────────────────────────────────────
+stopifnot(nrow(df_long) == nrow(df_wide) * ${ntp})
+cat("원본:", nrow(df_wide), "행 /", ncol(df_wide), "열\\n")
+cat("변환:", nrow(df_long), "행 /", ncol(df_long), "열\\n")
+
+# ID 컬럼 보존 확인
+stopifnot(all(c(${idStr}) %in% names(df_long)))
+
+# 결측값 확인
+na_check <- colSums(is.na(df_long))
+if (any(na_check > 0)) cat("NA 있는 컬럼:\\n"); print(na_check[na_check > 0])
+
+write.csv(df_long, "reshaped_long.csv", row.names = FALSE)`;
+  } else {
+    const { idCol, nf, vf, px } = S.rsResult;
+    rCode =
+`library(tidyverse)
+
+df_long <- read.csv("your_data.csv")
+
+# ── 사전점검 ──────────────────────────────────
+# 1. 중복 id+time 확인 (list-column 위험)
+df_long %>%
+  count(${idCol}, ${nf}) %>%
+  filter(n > 1)
+# → 행이 있으면 중복 제거 또는 values_fn = mean 사용
+
+# 2. 불균형 패널 확인
+df_long %>% count(${nf}) %>% print()
+
+# ── Long → Wide 변환 ──────────────────────────
+df_wide <- df_long %>%
+  pivot_wider(
+    id_cols      = ${idCol},
+    names_from   = ${nf},
+    ${px ? `names_prefix = "${px}",` : ''}
+    values_from  = ${vf},
+    values_fn    = mean   # 중복 시 평균 자동 집계 (안전)
+  )
+
+# ── 검증 ──────────────────────────────────────
+cat("결과:", nrow(df_wide), "행 /", ncol(df_wide), "열\\n")
+na_check <- colSums(is.na(df_wide))
+if (any(na_check > 0)) {
+  cat("구조적 NA (불균형 패널):\\n"); print(na_check[na_check > 0])
+}
+
+write.csv(df_wide, "reshaped_wide.csv", row.names = FALSE)`;
+  }
+  document.getElementById('rs-rcode').textContent = rCode;
+
+  const fname = isW2L ? 'reshaped_long.csv' : 'reshaped_wide.csv';
+  document.getElementById('btn-dl-rs').onclick = () => downloadCSV(rows, cols, fname);
+});
+
+
+// ════════════════════════════════════
+//  COMBINED PAGE WIRING
+// ════════════════════════════════════
+let cm1Cols = [], cm2Cols = [];
+
+function tryShowCmSettings() {
+  if (!S.cm1 || !S.cm2) return;
+  document.getElementById('cm-settings').classList.remove('hidden');
+  buildKeyMapper('key-mapper-combined', cm1Cols, '1수준 컬럼', cm2Cols, '2수준 컬럼', S.cm1, S.cm2, null);
+  fillMultiSelect('cm-id-cols', cm1Cols, [cm1Cols[0]]);
+  fillMultiSelect('cm-pivot-cols', cm1Cols, cm1Cols.slice(1));
+}
+
+setupDropZone('dz-cm1', 'file-cm1', file => {
+  parseCSV(file, (rows, cols) => {
+    S.cm1 = rows; cm1Cols = cols;
+    document.getElementById('cm1-info').style.display = '';
+    document.getElementById('cm1-info').textContent = `✓ ${file.name}  |  ${rows.length}행 × ${cols.length}열`;
+    tryShowCmSettings();
+  });
+});
+setupDropZone('dz-cm2', 'file-cm2', file => {
+  parseCSV(file, (rows, cols) => {
+    S.cm2 = rows; cm2Cols = cols;
+    document.getElementById('cm2-info').style.display = '';
+    document.getElementById('cm2-info').textContent = `✓ ${file.name}  |  ${rows.length}행 × ${cols.length}열`;
+    tryShowCmSettings();
+  });
+});
+
+document.getElementById('btn-combined').addEventListener('click', () => {
+  const pairs = kmPairs('key-mapper-combined');
+  if (!pairs.length) { alert('공통 키를 1개 이상 연결해주세요.'); return; }
+  const how = document.getElementById('cm-jointype').value;
+  const idCols = getChecked('cm-id-cols');
+  const pivotCols = getChecked('cm-pivot-cols');
+  const nt = document.getElementById('cm-names-to').value || 'time';
+  const vt = document.getElementById('cm-values-to').value || 'score';
+
+  const { rows: mRows, cols: mCols } = doMerge(S.cm1, S.cm2, pairs, how);
+  S.cmMerged = { rows: mRows, cols: mCols };
+
+  let finalRows, finalCols;
+  if (pivotCols.length > 0) {
+    const allIdCols = idCols.length > 0 ? idCols : mCols.filter(c => !pivotCols.includes(c));
+    const r = pivotLonger(mRows, mCols, allIdCols, pivotCols, nt, vt, '');
+    finalRows = r.rows; finalCols = r.cols;
+  } else {
+    finalRows = mRows; finalCols = mCols;
+  }
+  S.cmFinal = { rows: finalRows, cols: finalCols };
+
+  document.getElementById('cm-result').classList.remove('hidden');
+  const naCount = countNA(finalRows, finalCols);
+  document.getElementById('cm-metrics').innerHTML =
+    metricCard(S.cm1.length.toLocaleString(), '원본 1수준 행') +
+    metricCard(mRows.length.toLocaleString(), 'Merge 후 행') +
+    metricCard(finalRows.length.toLocaleString(), 'Reshape 후 행') +
+    metricCard(naCount, `전체 NA`, naCount > 0 ? 'warn' : 'ok');
+
+  document.getElementById('cm-final-table').innerHTML = renderTable(finalRows, finalCols, 12);
+  document.getElementById('cm-merged-table').innerHTML = renderTable(mRows, mCols, 8);
+  document.getElementById('cm-col-summary').innerHTML = colSummary(finalRows, finalCols);
+
+  const jMap = { left: 'left_join', inner: 'inner_join' };
+  const jt = jMap[how] || 'left_join';
+  const byStr = pairs.length===1 && pairs[0].k1===pairs[0].k2
+    ? `by = "${pairs[0].k1}"`
+    : `by = c(${pairs.map(p=>p.k1===p.k2?`"${p.k1}"`:(`"${p.k1}" = "${p.k2}"`)).join(', ')})`;
+  const pvStr = pivotCols.map(c=>`"${c}"`).join(', ');
+  document.getElementById('cm-rcode').textContent =
+`library(tidyverse)
+
+df_lv1 <- read.csv("level1_students.csv")
+df_lv2 <- read.csv("level2_schools.csv")
+
+# Merge (${jt})
+df_merged <- df_lv1 %>%
+  ${jt}(df_lv2, ${byStr})
+
+cat("Merge 후:", nrow(df_merged), "행\\n")
+stopifnot(nrow(df_merged) == nrow(df_lv1))
+
+# Wide → Long
+df_final <- df_merged %>%
+  pivot_longer(
+    cols      = c(${pvStr}),
+    names_to  = "${nt}",
+    values_to = "${vt}"
+  )
+
+cat("최종:", nrow(df_final), "행\\n")
+colSums(is.na(df_final))
+
+write.csv(df_final, "hlm_input.csv", row.names = FALSE, na = "")`;
+
+  document.getElementById('btn-dl-cm').onclick = () =>
+    downloadCSV(finalRows, finalCols, 'hlm_input.csv');
+});
+
+// ════════════════════════════════════
+//  APPEND PAGE WIRING
+// ════════════════════════════════════
+const apFiles = []; // {name, rows, cols}
+
+setupDropZone('dz-ap', 'file-ap', () => {}); // handled below
+document.getElementById('file-ap').addEventListener('change', function() {
+  const files = [...this.files];
+  if (!files.length) return;
+  apFiles.length = 0;
+  let loaded = 0;
+  files.forEach(f => {
+    parseCSV(f, (rows, cols) => {
+      apFiles.push({ name: f.name, rows, cols });
+      loaded++;
+      if (loaded === files.length) renderApFileList();
+    });
+  });
+});
+
+function renderApFileList() {
+  document.getElementById('ap-info').style.display = '';
+  document.getElementById('ap-info').textContent = `✓ ${apFiles.length}개 파일 업로드됨`;
+  document.getElementById('ap-file-list').classList.remove('hidden');
+  document.getElementById('ap-file-cards').innerHTML = apFiles.map((f, i) => {
+    const allCols = [...new Set(apFiles.flatMap(x => x.cols))];
+    const missing = allCols.filter(c => !f.cols.includes(c));
+    return `<div class="card" style="padding:12px 16px">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <span style="font-weight:700;font-size:0.88rem">📄 ${f.name}</span>
+        <span style="background:#dbeafe;color:#1d4ed8;font-size:0.72rem;padding:2px 8px;border-radius:8px">${f.rows.length}행 × ${f.cols.length}열</span>
+        ${missing.length ? `<span style="background:#fee2e2;color:#dc2626;font-size:0.72rem;padding:2px 8px;border-radius:8px">누락 컬럼: ${missing.join(', ')}</span>` : '<span style="background:#d1fae5;color:#065f46;font-size:0.72rem;padding:2px 8px;border-radius:8px">컬럼 일치 ✓</span>'}
+      </div>
+    </div>`;
+  }).join('');
+
+  // column check
+  const allCols = [...new Set(apFiles.flatMap(x => x.cols))];
+  const commonCols = allCols.filter(c => apFiles.every(f => f.cols.includes(c)));
+  const onlySome = allCols.filter(c => !apFiles.every(f => f.cols.includes(c)));
+  let checkHtml = `<div class="alert alert-info">공통 컬럼 ${commonCols.length}개: ${commonCols.join(', ')}</div>`;
+  if (onlySome.length) checkHtml += `<div class="alert alert-warn">일부 파일에만 있는 컬럼 (NA 채움): ${onlySome.join(', ')}</div>`;
+  document.getElementById('ap-col-check').innerHTML = checkHtml;
+  document.getElementById('ap-settings').classList.remove('hidden');
+}
+
+document.getElementById('btn-append').addEventListener('click', () => {
+  if (apFiles.length < 2) { alert('파일을 2개 이상 업로드하세요.'); return; }
+  const mismatch = document.getElementById('ap-mismatch').value;
+  const addSource = document.getElementById('ap-source-col').value === 'yes';
+
+  const allCols = [...new Set(apFiles.flatMap(f => f.cols))];
+  const commonCols = allCols.filter(c => apFiles.every(f => f.cols.includes(c)));
+  const useCols = mismatch === 'common' ? commonCols : allCols;
+
+  const resultRows = [];
+  apFiles.forEach(f => {
+    f.rows.forEach(r => {
+      const newRow = {};
+      if (addSource) newRow['source'] = f.name;
+      useCols.forEach(c => { newRow[c] = f.cols.includes(c) ? r[c] : null; });
+      resultRows.push(newRow);
+    });
+  });
+  const resultCols = addSource ? ['source', ...useCols] : useCols;
+
+  document.getElementById('ap-result').classList.remove('hidden');
+  const totalExpected = apFiles.reduce((s,f)=>s+f.rows.length, 0);
+  const naCount = countNA(resultRows, resultCols);
+  document.getElementById('ap-metrics').innerHTML =
+    metricCard(apFiles.length, '파일 수') +
+    metricCard(totalExpected.toLocaleString(), '원본 합계 행') +
+    metricCard(resultRows.length.toLocaleString(), '결과 행 수', resultRows.length===totalExpected?'ok':'warn') +
+    metricCard(naCount, `전체 NA`, naCount>0?'warn':'ok');
+
+  let alerts = '';
+  if (naCount>0) alerts += `<div class="alert alert-warn">⚠️ NA ${naCount}개 — 컬럼이 일치하지 않는 파일이 있습니다.</div>`;
+  else alerts = '<div class="alert alert-success">✓ 모든 행 정상 결합</div>';
+  document.getElementById('ap-alerts').innerHTML = alerts;
+
+  document.getElementById('ap-result-table').innerHTML = renderTable(resultRows, resultCols, 10);
+  document.getElementById('ap-col-summary').innerHTML = colSummary(resultRows, resultCols);
+
+  const fileVars = apFiles.map((f,i)=>`df${i+1} <- read.csv("${f.name}")`).join('\n');
+  const bindArgs = apFiles.map((_,i)=>`df${i+1}`).join(', ');
+  const idLine = addSource ? `\n  .id = "source"` : '';
+  document.getElementById('ap-rcode').textContent =
+`library(dplyr)
+
+# 파일 로드
+${fileVars}
+
+# Append (bind_rows)
+df_appended <- bind_rows(${bindArgs}${idLine})
+
+# 검증
+cat("결과 행 수:", nrow(df_appended), "\\n")
+cat("기대 행 수:", ${totalExpected}, "\\n")
+colSums(is.na(df_appended))
+
+write.csv(df_appended, "appended_result.csv", row.names = FALSE)`;
+
+  document.getElementById('btn-dl-ap').onclick = () =>
+    downloadCSV(resultRows, resultCols, 'appended_result.csv');
+});
+</script>
+</body>
+</html>
